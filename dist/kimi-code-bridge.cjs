@@ -128488,8 +128488,10 @@ var import_node_fs4 = require("node:fs");
 var import_node_os3 = require("node:os");
 var import_node_path4 = __toESM(require("node:path"), 1);
 function normalizeRoot(root) {
-  const cleaned = root.trim().replace(/\\/g, "/").replace(/\/+/g, "/").replace(/\/+$/, "");
+  const isUnc = root.trim().replace(/\\/g, "/").startsWith("//");
+  let cleaned = root.trim().replace(/\\/g, "/").replace(/\/+/g, "/").replace(/\/+$/, "");
   if (/^[A-Za-z]:$/.test(cleaned)) return `${cleaned}/`;
+  if (isUnc && cleaned.startsWith("/")) cleaned = `/${cleaned}`;
   return cleaned;
 }
 function samePath(a, b) {
@@ -128552,9 +128554,18 @@ function resolveWorkspaceTarget(rawInput, baseDir) {
   if (/^[A-Za-z]:[\\/]/.test(cleaned) || /^[\\/]{2}/.test(cleaned)) {
     target = normalizeRoot(cleaned);
   } else {
-    const base = normalizeRoot(baseDir);
+    const base = normalizeRoot(baseDir).replace(/\/+$/, "");
     const rel = cleaned.replace(/\\/g, "/");
-    const full = normalizeRoot(import_node_path4.default.posix.resolve(base, rel));
+    const out = [];
+    for (const seg of `${base}/${rel}`.split("/").filter(Boolean)) {
+      if (seg === ".") continue;
+      if (seg === "..") {
+        out.pop();
+        continue;
+      }
+      out.push(seg);
+    }
+    const full = out.join("/");
     const basePrefix = base.toLowerCase() + "/";
     if (!full.toLowerCase().startsWith(basePrefix)) {
       throw new Error(`\u76F8\u5BF9\u540D\u5B57\u4E0D\u80FD\u8DF3\u51FA\u9ED8\u8BA4\u76EE\u5F55\uFF08${base}\uFF09\u3002\u5982\u679C\u8981\u5EFA\u5728\u522B\u5904\uFF0C\u8BF7\u53D1\u9001\u5B8C\u6574\u8DEF\u5F84\uFF08\u5982 D:\\AI\\\u540D\u5B57\uFF09\u3002`);

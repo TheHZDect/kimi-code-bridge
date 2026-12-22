@@ -4,8 +4,10 @@ import path from "node:path";
 import type { KapClient, PermissionMode, Session, Workspace } from "./client.js";
 
 export function normalizeRoot(root: string): string {
-  const cleaned = root.trim().replace(/\\/g, "/").replace(/\/+/g, "/").replace(/\/+$/, "");
+  const isUnc = root.trim().replace(/\\/g, "/").startsWith("//");
+  let cleaned = root.trim().replace(/\\/g, "/").replace(/\/+/g, "/").replace(/\/+$/, "");
   if (/^[A-Za-z]:$/.test(cleaned)) return `${cleaned}/`;
+  if (isUnc && cleaned.startsWith("/")) cleaned = `/${cleaned}`;
   return cleaned;
 }
 
@@ -104,9 +106,18 @@ export function resolveWorkspaceTarget(rawInput: string, baseDir: string): strin
   if (/^[A-Za-z]:[\\/]/.test(cleaned) || /^[\\/]{2}/.test(cleaned)) {
     target = normalizeRoot(cleaned);
   } else {
-    const base = normalizeRoot(baseDir);
+    const base = normalizeRoot(baseDir).replace(/\/+$/, "");
     const rel = cleaned.replace(/\\/g, "/");
-    const full = normalizeRoot(path.posix.resolve(base, rel));
+    const out: string[] = [];
+    for (const seg of `${base}/${rel}`.split("/").filter(Boolean)) {
+      if (seg === ".") continue;
+      if (seg === "..") {
+        out.pop();
+        continue;
+      }
+      out.push(seg);
+    }
+    const full = out.join("/");
     const basePrefix = base.toLowerCase() + "/";
     if (!full.toLowerCase().startsWith(basePrefix)) {
       throw new Error(`相对名字不能跳出默认目录（${base}）。如果要建在别处，请发送完整路径（如 D:\\AI\\名字）。`);
