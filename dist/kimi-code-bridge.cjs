@@ -129096,6 +129096,7 @@ var QQChannel = class extends import_node_events3.EventEmitter {
       return;
     }
     if (op !== OP_DISPATCH) return;
+    console.log(`[qq] \u7F51\u5173\u5206\u53D1\u4E8B\u4EF6 t=${String(frame.t)} s=${frame.s ?? ""}`);
     if (frame.t === "READY") {
       this.sessionId = typeof frame.d?.session_id === "string" ? frame.d.session_id : null;
       console.log("[qq] \u7F51\u5173\u63E1\u624B\u5B8C\u6210\uFF08READY\uFF09");
@@ -129146,7 +129147,7 @@ var QQChannel = class extends import_node_events3.EventEmitter {
     );
     if (!senderOpenId) return;
     if (!this.isAuthorized(senderOpenId)) {
-      console.warn(`[qq] \u5FFD\u7565\u672A\u6388\u6743\u7528\u6237\u6D88\u606F\uFF08openid=${senderOpenId}\uFF09\uFF0C\u53EF\u5728 config.json \u7684 qq.allowedUsers \u4E2D\u6DFB\u52A0`);
+      console.warn(`[qq] \u5FFD\u7565\u672A\u6388\u6743\u7528\u6237\u6D88\u606F\uFF08\u573A\u666F=${isGroup ? "group" : "c2c"} senderOpenId=${senderOpenId} group=${String(d.group_openid ?? "")}\uFF09\uFF0C\u53EF\u5728 config.json \u7684 qq.allowedUsers \u4E2D\u6DFB\u52A0`);
       const last = this.rejectNoticeAt.get(senderOpenId) ?? 0;
       if (Date.now() - last > 10 * 6e4 && !isGroup) {
         this.rejectNoticeAt.set(senderOpenId, Date.now());
@@ -129162,7 +129163,14 @@ var QQChannel = class extends import_node_events3.EventEmitter {
     const groupOpenId = typeof d.group_openid === "string" ? d.group_openid : "";
     if (isGroup && !groupOpenId) return;
     const chatId = isGroup ? qqGroupChatId(groupOpenId) : qqP2pChatId(senderOpenId);
+    if (isGroup) {
+      console.log(`[qq] \u7FA4@\u539F\u59CB\u5185\u5BB9 message_type=${String(d.message_type)} content=${JSON.stringify(d.content)}`);
+    }
     let text = typeof d.content === "string" ? d.content : "";
+    if (!text.trim() && Array.isArray(d.msg_elements)) {
+      const parts = d.msg_elements.map((el) => typeof el.content === "string" ? el.content : "").map((s) => s.replace(/^=== 消息 \d+ ===\n\[消息内容\] /, "").trim()).filter(Boolean);
+      if (parts.length > 0) text = parts[parts.length - 1];
+    }
     const attachments = this.parseAttachments(d.attachments);
     if (isGroup) {
       text = text.replace(/<@[^>]+>/g, " ").replace(/^\s*@[^\s@]+\s+/, " ");
@@ -131030,6 +131038,7 @@ var TextConsoleController = class {
   defaultPermissionMode;
   defaultWorkspace;
   pending = /* @__PURE__ */ new Map();
+  pendingChoices = /* @__PURE__ */ new Map();
   async resolveDefaultRoot() {
     return effectiveDefaultWorkspace(this.kap, this.defaultWorkspace);
   }
@@ -131067,7 +131076,7 @@ var TextConsoleController = class {
       lines.push("\u4F1A\u8BDD\uFF1A\u672A\u7ED1\u5B9A\uFF08\u53D1\u53E5\u8BDD\u81EA\u52A8\u5EFA\uFF09");
     }
     lines.push(`\u6743\u9650\uFF1A${PERM_LABEL[perm] ?? perm}`);
-    lines.push("", "\u5E38\u7528\u6307\u4EE4\uFF08\u6216\u70B9\u5E95\u90E8\u83DC\u5355\uFF09\uFF1A", "/\u5DE5\u4F5C\u533A /\u4F1A\u8BDD /\u6A21\u578B", "/\u601D\u8003 /\u6743\u9650 /\u65B0\u4F1A\u8BDD /\u505C\u6B62");
+    lines.push("", "\u5E38\u7528\u6307\u4EE4\uFF08\u6216\u70B9\u5E95\u90E8\u83DC\u5355\uFF09\uFF1A", "/\u5DE5\u4F5C\u533A /\u4F1A\u8BDD /\u6A21\u578B", "/\u601D\u8003 /\u6743\u9650 /\u65B0\u4F1A\u8BDD /\u505C\u6B62", "\u63D0\u793A\uFF1A\u51FA\u5217\u8868\u540E\u76F4\u63A5\u56DE\u6570\u5B57\u5373\u53EF\u9009\u62E9");
     await this.chat.toChatText(msg, lines.join("\n"));
   }
   async quickCommand(msg, text) {
@@ -131130,16 +131139,19 @@ var TextConsoleController = class {
     }
     const entries = await this.workspaceEntries(currentRoot);
     if (!arg) {
-      const lines = entries.slice(0, 20).map((e, i) => `${i + 1}\uFF09${e.label}${samePath(e.root, currentRoot) ? " \u2713" : ""}\uFF08${e.root}\uFF09`);
+      const shown = entries.slice(0, 20);
+      const lines = shown.map((e, i) => `${i + 1}\uFF09${e.label}${samePath(e.root, currentRoot) ? " \u2713" : ""}\uFF08${e.root}\uFF09`);
+      this.setChoice(key, "ws", shown.map((e) => e.root), msg.senderOpenId);
       await this.chat.toChatText(
         msg,
         `\u3010\u5DE5\u4F5C\u533A\u5217\u8868\u3011
 ${lines.join("\n")}
 
-\u5207\u6362\u53D1\uFF1A/\u5DE5\u4F5C\u533A \u5E8F\u53F7\uFF1B\u65B0\u5EFA\u53D1\uFF1A/\u5DE5\u4F5C\u533A \u65B0\u5EFA`
+\u76F4\u63A5\u56DE\u590D\u5E8F\u53F7\u6570\u5B57\uFF08\u5982 2\uFF09\u5373\u53EF\u5207\u6362\uFF1B5 \u5206\u949F\u5185\u6709\u6548\u3002`
       );
       return;
     }
+    this.pendingChoices.delete(key);
     let target;
     if (/^\d+$/.test(arg)) target = entries[Number(arg) - 1];
     else target = entries.find((e) => e.label.toLowerCase() === arg.toLowerCase()) ?? entries.find((e) => e.label.toLowerCase().includes(arg.toLowerCase()));
@@ -131174,18 +131186,21 @@ ${lines.join("\n")}
         await this.chat.toChatText(msg, "\u5F53\u524D\u5DE5\u4F5C\u533A\u8FD8\u6CA1\u6709\u4F1A\u8BDD\uFF0C\u53D1 /\u4F1A\u8BDD \u65B0\u5EFA \u521B\u5EFA\u4E00\u4E2A\u3002");
         return;
       }
-      const lines = here.slice(0, 20).map(
+      const shown = here.slice(0, 20);
+      const lines = shown.map(
         (s, i) => `${i + 1}\uFF09${sessionName2(s)} \xB7 #${s.id.slice(-4)}${s.id === binding?.sessionId ? " \u2713" : ""}`
       );
+      this.setChoice(key, "session", shown.map((s) => s.id), msg.senderOpenId);
       await this.chat.toChatText(
         msg,
         `\u3010\u4F1A\u8BDD\u5217\u8868\u3011\uFF08${shortName2(wsRoot)}\uFF09
 ${lines.join("\n")}
 
-\u5207\u6362\u53D1\uFF1A/\u4F1A\u8BDD \u5E8F\u53F7\uFF1B\u65B0\u5EFA\u53D1\uFF1A/\u4F1A\u8BDD \u65B0\u5EFA [\u540D\u5B57]`
+\u76F4\u63A5\u56DE\u590D\u5E8F\u53F7\u6570\u5B57\uFF08\u5982 2\uFF09\u5373\u53EF\u5207\u6362\u4F1A\u8BDD\uFF0C5 \u5206\u949F\u5185\u6709\u6548\u3002`
       );
       return;
     }
+    this.pendingChoices.delete(key);
     let target;
     if (/^\d+$/.test(arg)) target = here[Number(arg) - 1];
     else target = here.find((s) => sessionName2(s).toLowerCase().includes(arg.toLowerCase()));
@@ -131206,13 +131221,16 @@ ${lines.join("\n")}
     const { items: models } = await this.kap.listModels().catch(() => ({ items: [] }));
     if (!arg) {
       const cur2 = await this.kap.getAgentState(binding.sessionId).catch(() => ({}));
-      const lines = models.slice(0, 20).map((m, i) => `${i + 1}\uFF09${m.display_name || m.model}${m.model === cur2.model ? " \u2713" : ""}`);
+      const shown = models.slice(0, 20);
+      const lines = shown.map((m, i) => `${i + 1}\uFF09${m.display_name || m.model}${m.model === cur2.model ? " \u2713" : ""}`);
+      this.setChoice(key, "model", shown.map((m) => m.model), msg.senderOpenId);
       await this.chat.toChatText(msg, `\u3010\u6A21\u578B\u5217\u8868\u3011
 ${lines.join("\n")}
 
-\u5207\u6362\u53D1\uFF1A/\u6A21\u578B \u5E8F\u53F7 \u6216 /\u6A21\u578B \u540D\u79F0`);
+\u76F4\u63A5\u56DE\u590D\u5E8F\u53F7\u6570\u5B57\uFF08\u5982 2\uFF09\u5373\u53EF\u5207\u6362\u6A21\u578B\uFF0C5 \u5206\u949F\u5185\u6709\u6548\u3002`);
       return;
     }
+    this.pendingChoices.delete(key);
     let target;
     if (/^\d+$/.test(arg)) target = models[Number(arg) - 1];
     else {
@@ -131375,10 +131393,86 @@ ${lines.join("\n")}
     return true;
   }
   async cancelPending(contextKey) {
+    this.pendingChoices.delete(contextKey);
     return this.pending.delete(contextKey);
+  }
+  setChoice(key, kind, ids, operatorOpenId) {
+    this.pendingChoices.set(key, { kind, ids, operatorOpenId, expiresAt: Date.now() + PENDING_TTL_MS2 });
+  }
+  /** 处理“发列表后回复纯数字”的选择接力（群聊里免输 /会话 2 格式） */
+  async tryHandleChoiceReply(msg, key, t) {
+    const pc = this.pendingChoices.get(key);
+    if (!pc) return false;
+    if (Date.now() > pc.expiresAt) {
+      this.pendingChoices.delete(key);
+      return false;
+    }
+    if (msg.chatType === "group" && pc.operatorOpenId && msg.senderOpenId !== pc.operatorOpenId) return false;
+    if ((msg.attachments?.length ?? 0) > 0) return false;
+    if (t === "\u53D6\u6D88") {
+      this.pendingChoices.delete(key);
+      await this.chat.toChatText(msg, "\u5DF2\u53D6\u6D88\u672C\u6B21\u9009\u62E9\u3002");
+      return true;
+    }
+    const m = /^#?\s*(\d+)$/.exec(t);
+    if (!m) return false;
+    const n = Number(m[1]);
+    if (n < 1 || n > pc.ids.length) {
+      await this.chat.toChatText(msg, `\u5E8F\u53F7\u8D85\u51FA\u8303\u56F4\uFF08\u5171 ${pc.ids.length} \u9879\uFF09\uFF0C\u8BF7\u56DE\u590D 1\uFF5E${pc.ids.length} \u7684\u6570\u5B57\uFF0C\u6216\u56DE\u590D\u300C\u53D6\u6D88\u300D\u653E\u5F03\u3002`);
+      return true;
+    }
+    const id = pc.ids[n - 1];
+    this.pendingChoices.delete(key);
+    try {
+      if (pc.kind === "ws") {
+        const all = await this.workspaceEntries(id);
+        const target = all.find((e) => samePath(e.root, id)) ?? { root: id, label: shortName2(id) };
+        const { items: allSessions } = await this.kap.listSessions({ pageSize: 100, archived: false }).catch(() => ({ items: [] }));
+        const latest = allSessions.filter((s) => samePath(s.workspace_root || s.cwd || "", target.root)).sort((a, b) => String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? "")))[0];
+        if (latest) {
+          this.sessionMap.bind(key, {
+            sessionId: latest.id,
+            workspaceRoot: normalizeRoot(latest.workspace_root || latest.cwd || target.root),
+            title: sessionName2(latest)
+          });
+          await this.chat.toChatText(msg, `\u5DF2\u5207\u6362\u5230\u5DE5\u4F5C\u533A ${target.label} \u7684\u4F1A\u8BDD\uFF1A${sessionName2(latest)}`);
+        } else {
+          await this.createSessionAndBind(key, target.root);
+          await this.chat.toChatText(msg, `\u5DF2\u5728\u5DE5\u4F5C\u533A ${target.label} \u65B0\u5EFA\u5E76\u7ED1\u5B9A\u4F1A\u8BDD\u3002`);
+        }
+      } else if (pc.kind === "session") {
+        const s = await this.kap.getSession(id);
+        const root = normalizeRoot(s.workspace_root || s.cwd || "");
+        this.sessionMap.bind(key, { sessionId: s.id, workspaceRoot: root, title: sessionName2(s) });
+        await this.chat.toChatText(msg, `\u5DF2\u5207\u6362\u5230\u4F1A\u8BDD\uFF1A${sessionName2(s)}\uFF08#${s.id.slice(-4)}\uFF09`);
+      } else {
+        const binding = this.sessionMap.get(key);
+        if (!binding?.sessionId) {
+          await this.chat.toChatText(msg, "\u5F53\u524D\u5C1A\u672A\u7ED1\u5B9A\u4F1A\u8BDD\uFF0C\u65E0\u6CD5\u5207\u6362\u6A21\u578B\u3002");
+          return true;
+        }
+        const { items: models } = await this.kap.listModels().catch(() => ({ items: [] }));
+        const target = models.find((m2) => m2.model === id);
+        const cur = await this.kap.getAgentState(binding.sessionId).catch(() => ({}));
+        const patch = { model: id };
+        const curThinking = cur.thinking ?? binding.thinking;
+        if (target?.support_efforts?.length && curThinking && !target.support_efforts.includes(curThinking)) {
+          patch.thinking = target.default_effort && target.support_efforts.includes(target.default_effort) ? target.default_effort : target.support_efforts[0];
+        }
+        const res = await this.kap.updateProfile(binding.sessionId, patch);
+        if (res.agent?.model) binding.model = res.agent.model;
+        if (res.agent?.thinking) binding.thinking = res.agent.thinking;
+        this.sessionMap.saveAll();
+        await this.chat.toChatText(msg, `\u5DF2\u5207\u6362\u6A21\u578B\u4E3A\uFF1A${target?.display_name || id}`);
+      }
+    } catch (err) {
+      await this.chat.toChatText(msg, `\u5207\u6362\u5931\u8D25\uFF1A${err instanceof Error ? err.message : String(err)}`);
+    }
+    return true;
   }
   async tryHandleInputReply(msg, text) {
     const key = SessionMap.conversationKey(msg);
+    if (await this.tryHandleChoiceReply(msg, key, text.trim())) return true;
     const p = this.pending.get(key);
     if (!p) return false;
     if (Date.now() - p.createdAt > PENDING_TTL_MS2) {
@@ -131561,7 +131655,7 @@ function resolveAnswer(options, input) {
 // package.json
 var package_default = {
   name: "kimi-code-bridge",
-  version: "0.3.3",
+  version: "0.3.4",
   description: "Kimi Code Bridge: connect Feishu / QQ bots to local Kimi Code Desktop sessions via KAP",
   type: "module",
   private: true,

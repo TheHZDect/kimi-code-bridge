@@ -245,6 +245,9 @@ export class QQChannel extends EventEmitter {
 
     if (op !== OP_DISPATCH) return;
 
+    // 记录所有非基础噪音事件名，方便排查群权限/消息范围变更类事件
+    console.log(`[qq] 网关分发事件 t=${String(frame.t)} s=${frame.s ?? ""}`);
+
     if (frame.t === "READY") {
       this.sessionId = typeof frame.d?.session_id === "string" ? frame.d.session_id : null;
       console.log("[qq] 网关握手完成（READY）");
@@ -301,7 +304,7 @@ export class QQChannel extends EventEmitter {
     if (!senderOpenId) return;
 
     if (!this.isAuthorized(senderOpenId)) {
-      console.warn(`[qq] 忽略未授权用户消息（openid=${senderOpenId}），可在 config.json 的 qq.allowedUsers 中添加`);
+      console.warn(`[qq] 忽略未授权用户消息（场景=${isGroup ? "group" : "c2c"} senderOpenId=${senderOpenId} group=${String(d.group_openid ?? "")}），可在 config.json 的 qq.allowedUsers 中添加`);
       const last = this.rejectNoticeAt.get(senderOpenId) ?? 0;
       if (Date.now() - last > 10 * 60_000 && !isGroup) {
         this.rejectNoticeAt.set(senderOpenId, Date.now());
@@ -321,7 +324,17 @@ export class QQChannel extends EventEmitter {
     if (isGroup && !groupOpenId) return;
     const chatId = isGroup ? qqGroupChatId(groupOpenId) : qqP2pChatId(senderOpenId);
 
+    if (isGroup) {
+      console.log(`[qq] 群@原始内容 message_type=${String(d.message_type)} content=${JSON.stringify(d.content)}`);
+    }
     let text = typeof d.content === "string" ? d.content : "";
+    if (!text.trim() && Array.isArray(d.msg_elements)) {
+      const parts = (d.msg_elements as Array<Record<string, unknown>>)
+        .map((el) => (typeof el.content === "string" ? el.content : ""))
+        .map((s) => s.replace(/^=== 消息 \d+ ===\n\[消息内容\] /, "").trim())
+        .filter(Boolean);
+      if (parts.length > 0) text = parts[parts.length - 1];
+    }
     const attachments = this.parseAttachments(d.attachments);
     if (isGroup) {
       text = text.replace(/<@[^>]+>/g, " ").replace(/^\s*@[^\s@]+\s+/, " ");
