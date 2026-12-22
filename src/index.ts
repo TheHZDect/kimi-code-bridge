@@ -7,10 +7,14 @@ import { KapClient } from "./kap/client.js";
 import { KapWs } from "./kap/ws.js";
 import { FeishuChannel } from "./feishu/channel.js";
 import { FeishuApi } from "./feishu/api.js";
+import { QQApi } from "./qq/api.js";
+import { QQChannel } from "./qq/channel.js";
 import { SessionMap } from "./bridge/sessionMap.js";
 import { Router } from "./bridge/router.js";
 import { ConsoleCardManager } from "./bridge/consoleCard.js";
 import { ApprovalCardManager } from "./bridge/approvalCard.js";
+import { TextConsoleController } from "./bridge/textConsole.js";
+import { TextApprovalController } from "./bridge/textApproval.js";
 import pkg from "../package.json" with { type: "json" };
 
 const VERSION = pkg.version;
@@ -55,11 +59,25 @@ async function main(): Promise<void> {
     }
   };
 
+  let closing = false;
+  const activeRouters: Router[] = [];
+  const stoppers: Array<() => void> = [];
+  const startedChannels: string[] = [];
+
   const ctrl = createServer((req, res) => {
     const url = req.url?.split("?")[0] ?? "";
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     if (req.method === "GET" && url === "/health") {
-      res.end(JSON.stringify({ ok: true, pid: process.pid, version: VERSION, port, dataDir }));
+      res.end(
+        JSON.stringify({
+          ok: true,
+          pid: process.pid,
+          version: VERSION,
+          port,
+          dataDir,
+          channels: [...startedChannels],
+        }),
+      );
       return;
     }
     if (req.method === "POST" && url === "/touch") {
@@ -92,52 +110,102 @@ async function main(): Promise<void> {
   kapWs.start();
   kapWs.on("reconnecting", (info) => console.warn("[kimi] WS 重连中", info));
 
-  const feishuApi = new FeishuApi(config.feishu.appId, config.feishu.appSecret);
   const sessionMap = new SessionMap(join(dataDir, "state.json"));
-  const consoleCard = new ConsoleCardManager(
-    kap,
-    feishuApi,
-    sessionMap,
-    config.bridge.permissionMode,
-    config.bridge.defaultWorkspace,
-    join(dataDir, "console_handles.json"),
-  );
-  const approvalCard = new ApprovalCardManager(kap, feishuApi);
-  const router = new Router({
-    kap,
-    kapWs,
-    feishu: feishuApi,
-    sessionMap,
-    consoleCard,
-    approvalCard,
-    defaultWorkspace: config.bridge.defaultWorkspace,
-    permissionMode: config.bridge.permissionMode,
-    speech: config.bridge.speech,
-    queueFilePath: join(dataDir, "queue.json"),
-  });
 
-  const channel = new FeishuChannel(config.feishu.appId, config.feishu.appSecret);
-  channel.on("message", (msg) => {
-    void router.handle(msg).catch((err) => console.error("[bridge] 处理消息失败", err));
-  });
-  channel.on("cardAction", (action) => {
-    const detail: Record<string, unknown> = { value: action.value };
-    if (action.option) detail.option = action.option;
-    if (action.formValue && Object.keys(action.formValue).length > 0) detail.form = action.formValue;
-    console.log(`[feishu] 卡片回调 ${action.messageId} ${JSON.stringify(detail)}`);
-    void router.handleCardAction(action);
-  });
-  channel.on("error", (err) => console.error("[feishu] 通道错误", err));
-  channel.start();
-  console.log(`[feishu] 长连接已启动（pid=${process.pid}，端口 ${port}），等待消息…`);
+  if (config.feishu) {
+    const feishuApi = new FeishuApi(config.feishu.appId, config.feishu.appSecret);
+    const consoleCard = new ConsoleCardManager(
+      kap,
+      feishuApi,
+      sessionMap,
+      config.bridge.permissionMode,
+      config.bridge.defaultWorkspace,
+      join(dataDir, "console_handles.json"),
+    );
+    const approvalCard = new ApprovalCardManager(kap, feishuApi);
+    const router = new Router({
+      kap,
+      kapWs,
+      feishu: feishuApi,
+      sessionMap,
+      consoleCard,
+      approvalCard,
+      defaultWorkspace: config.bridge.defaultWorkspace,
+      permissionMode: config.bridge.permissionMode,
+      speech: config.bridge.speech,
+      queueFilePath: join(dataDir, "queue.json"),
+    });
+    activeRouters.push(router);
+
+    const channel = new FeishuChannel(config.feishu.appId, config.feishu.appSecret);
+    channel.on("message", (msg) => {
+      void router.handle(msg).catch((err) => console.error("[bridge] 处理飞书消息失败", err));
+    });
+    channel.on("cardAction", (action) => {
+      const detail: Record<string, unknown> = { value: action.value };
+      if (action.option) detail.option = action.option;
+      if (action.formValue && Object.keys(action.formValue).length > 0) detail.form = action.formValue;
+      console.log(`[feishu] 卡片回调 ${action.messageId} ${JSON.stringify(detail)}`);
+      void router.handleCardAction(action);
+    });
+    channel.on("error", (err) => console.error("[feishu] 通道错误", err));
+    channel.start();
+    stoppers.push(() => channel.stop());
+    startedChannels.push("feishu");
+    console.log(`[feishu] 长连接已启动（pid=${process.pid}，端口 ${port}），等待消息…`);
+  }
+
+  if (config.qq) {
+    const qqApi = new QQApi(config.qq.appId, config.qq.appSecret, {
+      sandbox: config.qq.sandbox,
+      apiBaseUrl: config.qq.apiBaseUrl,
+    });
+    const qqConsole = new TextConsoleController(
+      kap,
+      qqApi,
+      sessionMap,
+      config.bridge.permissionMode,
+      config.bridge.defaultWorkspace,
+    );
+    const qqApproval = new TextApprovalController(kap, qqApi);
+    const router = new Router({
+      kap,
+      kapWs,
+      feishu: qqApi,
+      sessionMap,
+      consoleCard: qqConsole,
+      approvalCard: qqApproval,
+      defaultWorkspace: config.bridge.defaultWorkspace,
+      permissionMode: config.bridge.permissionMode,
+      speech: config.bridge.speech,
+      queueFilePath: join(dataDir, "queue.qq.json"),
+    });
+    activeRouters.push(router);
+
+    const channel = new QQChannel(qqApi, {
+      allowedUsers: config.qq.allowedUsers,
+      ownerFile: join(dataDir, "qq_owner.json"),
+    });
+    channel.on("message", (msg) => {
+      void router.handle(msg).catch((err) => console.error("[bridge] 处理 QQ 消息失败", err));
+    });
+    channel.on("error", (err) => console.warn("[qq] 通道连接异常（将自动重连）", err instanceof Error ? err.message : err));
+    channel.start();
+    stoppers.push(() => {
+      channel.stop();
+      qqApi.stop();
+    });
+    startedChannels.push("qq");
+    console.log(`[qq] 网关长连接已启动（pid=${process.pid}，端口 ${port}），等待消息…`);
+  }
 
   const idleExitMs = Number(process.env.KIMI_BRIDGE_IDLE_EXIT_MS ?? 0);
-  let closing = false;
   const watchdog = idleExitMs > 0
     ? setInterval(() => {
         if (closing) return;
         const lastSeen = Math.max(lastTouchAt, touchMtime());
-        if (Date.now() - lastSeen > idleExitMs && !router.isBusy()) {
+        const busy = activeRouters.some((r) => r.isBusy());
+        if (Date.now() - lastSeen > idleExitMs && !busy) {
           console.log(`[bridge] 超过 ${Math.round(idleExitMs / 60_000)} 分钟无会话心跳且无任务运行，自动退出`);
           void shutdown(0);
         }
@@ -150,7 +218,7 @@ async function main(): Promise<void> {
     closing = true;
     if (watchdog) clearInterval(watchdog);
     try {
-      channel.stop();
+      for (const stop of stoppers) stop();
       kapWs.stop();
       ctrl.close();
     } catch {

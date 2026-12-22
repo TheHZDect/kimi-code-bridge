@@ -1,8 +1,9 @@
-# QQ 适配器接入备忘（预留，暂未实现）
+# QQ 适配器接入备忘与参考实现出处
 
-本项目当前只做飞书通道，命名 `kimi-bridge` 是为了后续可以扩展 QQ 等平台。
-以下是调研参考项目 `Mtrya/kimi-bridge`（MIT License © 2026 Mtrya）时整理的 QQ 实现要点，
-将来加 QQ 时可以直接参照其协议细节与代码，不必重新摸索。
+> 更新（v0.3.0）：官方 Bot API 的 QQ 通道已实现（`src/qq/api.ts`、`src/qq/channel.ts`，
+> 含 WebSocket 网关、C2C/群@消息、原生流式 `stream_messages`、typing、媒体上传与文本控制台/审批）。
+> 尚未移植的部分：`auth.py` 扫码免手动建应用绑定、语音 silk 特殊处理与参考实现的精细 Markdown 分段算法。
+> 以下为当时调研参考项目 `Mtrya/kimi-bridge`（MIT License © 2026 Mtrya）时整理的 QQ 实现要点与源码位置索引。
 
 参考仓库：`https://github.com/Mtrya/kimi-bridge`
 

@@ -1,11 +1,11 @@
 ---
 name: kimi-code-bridge-setup
-description: 配置、排查和维护 kimi-code-bridge 聊天桥接插件（当前支持飞书连接 Kimi Code 会话）。当用户提到配置飞书机器人、App ID / App Secret、kimi-code-bridge 连不上、查看桥接状态或日志、重启桥接时使用。
+description: 配置、排查和维护 kimi-code-bridge 聊天桥接插件（支持飞书、QQ 机器人连接 Kimi Code 会话）。当用户提到配置飞书/QQ 机器人、App ID / App Secret、kimi-code-bridge 连不上、查看桥接状态或日志、重启桥接时使用。
 ---
 
 # Kimi Code Bridge 配置与维护
 
-kimi-code-bridge 是一个随 Kimi Code 会话自动拉起/回收的后台桥接进程：飞书长连接 → 本机 Kimi Code 本地 KAP 服务 → 飞书回复。
+kimi-code-bridge 是一个随 Kimi Code 会话自动拉起/回收的后台桥接进程：飞书/QQ 长连接 → 本机 Kimi Code 本地 KAP 服务 → 原聊天软件回复。
 
 ## 关键路径
 
@@ -41,7 +41,12 @@ kimi-code-bridge 是一个随 Kimi Code 会话自动拉起/回收的后台桥接
    - 先请求关闭旧进程（若正在运行）：用 Node 或 PowerShell 对 `http://127.0.0.1:<port>/shutdown` 发 `POST`（默认端口 `17891`，若 `config.json` 的 `bridge.daemonPort` 改过则用对应端口）。PowerShell 示例：
      `Invoke-RestMethod -Method Post -Uri http://127.0.0.1:17891/shutdown -TimeoutSec 5`
    - 等待 2 秒后，执行插件根目录下的拉起脚本（或直接 `node <插件根目录>/hooks/ensure.mjs`）重新拉起。
-5. 检查 `http://127.0.0.1:<port>/health` 返回 `{"ok":true}`，并查看 `bridge.out.log` 出现「`[feishu] 长连接已启动`」。
+5. 检查 `http://127.0.0.1:<port>/health` 返回 `{"ok":true}`：
+   - 飞书：查看 `bridge.out.log` 出现「`[feishu] 长连接已启动`」。
+   - QQ：配置里写 `qq.appId`、`qq.appSecret`（顶层字段名 `qq`，`feishu` 与 `qq` 可同时存在）。结构为 `{"qq": {"appId": "...", "appSecret": "..."}, "bridge": {...}}`；可选 `qq.sandbox`（true 用沙箱 REST 域名）、`qq.allowedUsers`（openid 数组）。重启后 `bridge.out.log` 出现「`[qq] 网关握手完成（READY）`」即连接成功。
+     - 若日志出现网关断开 `code=4014` / `4013`：QQ 后台未开通群聊/私聊消息 intents 权限，需在 `q.qq.com` 对应机器人「开发设置/权限」开通并保存。
+     - 机主自动绑定：首个私聊机器人的 QQ 用户自动成为机主（存 `<数据目录>/qq_owner.json`）；其他陌生人被拦截属预期安全行为。如需测试其他号或重绑机主，先经用户确认再修改/删除 `qq_owner.json` 或配置 `qq.allowedUsers`，不要擅自清空。
+     - 加 QQ 群：让用户在 `q.qq.com` 该机器人的「沙箱配置 → 在 QQ 群配置」添加自己为群主/管理员的测试群，再到手机 QQ 群设置 → 群机器人里添加该机器人，群里 @ 它才会收到消息。若后台无「在 QQ 群配置」，说明个人主体当前未开放群聊沙箱，如实告知。
 
 ## 确认飞书后台已正确配置（排错时核对）
 

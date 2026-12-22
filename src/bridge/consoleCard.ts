@@ -10,7 +10,7 @@ import {
   samePath,
 } from "../kap/workspace.js";
 import type { CardJson, FeishuApi } from "../feishu/api.js";
-import type { CardAction, InboundMessage } from "../feishu/channel.js";
+import type { CardAction, InboundMessage, ConsoleController } from "./platform.js";
 import { SessionMap, type ConversationBinding } from "./sessionMap.js";
 
 interface ConsoleHandle {
@@ -92,7 +92,7 @@ function thinkingOptions(
  * 精简控制台卡片：状态行 + 工作区下拉（末项＋新建工作区）+ 会话下拉（底部重命名/新建）+ 模型思考 + 权限停止。
  * 命名类输入走聊天框回复，完成后自动撤回提示语并原地刷新卡片，不在卡片里放常驻输入框。
  */
-export class ConsoleCardManager {
+export class ConsoleCardManager implements ConsoleController {
   private readonly handles = new Map<string, ConsoleHandle>();
   private readonly pendingInputs = new Map<string, PendingInput>();
 

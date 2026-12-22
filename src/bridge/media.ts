@@ -1,8 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { KapClient, ModelInfo, PromptContentBlock } from "../kap/client.js";
-import type { ChatTarget, FeishuApi } from "../feishu/api.js";
-import type { InboundMessage } from "../feishu/channel.js";
+import type { ChatApi, ChatTarget, InboundMessage } from "./platform.js";
 import type { SpeechConfig } from "../config.js";
 
 const MAX_INBOUND_BYTES = 40 * 1024 * 1024;
@@ -71,7 +70,7 @@ async function tryExternalStt(buf: Buffer, fileName: string, mimeType: string, c
 }
 
 export async function transcribeSpeech(
-  feishu: FeishuApi,
+  chat: ChatApi,
   cfg: SpeechConfig,
   buf: Buffer,
   fileName: string,
@@ -80,9 +79,9 @@ export async function transcribeSpeech(
   if (cfg.provider === "off") throw new Error("语音转文字功能已关闭（bridge.speech.provider=off）。");
 
   const reasons: string[] = [];
-  if (cfg.provider === "auto" || cfg.provider === "feishu") {
+  if ((cfg.provider === "auto" || cfg.provider === "feishu") && chat.asrRecognize) {
     try {
-      const text = await feishu.asrRecognize(buf, "opus");
+      const text = await chat.asrRecognize(buf, "opus");
       if (text) return text;
       reasons.push("飞书 ASR 返回了空文本");
     } catch (err) {
@@ -103,7 +102,7 @@ export async function transcribeSpeech(
     }
   }
   throw new Error(
-    `语音暂时无法转成文字：${reasons.join("；")}。可以直接发文字；若要启用语音，可在 data/config.json 的 bridge.speech 里配置 OpenAI 兼容的 baseUrl/model（如本地 Whisper 或硅基流动 SenseVoiceSmall）。`,
+    `语音暂时无法转成文字：${reasons.join("；")}。可以直接发文字；若要启用语音，可在 config.json 的 bridge.speech 里配置 OpenAI 兼容的 baseUrl/model（如本地 Whisper 或硅基流动 SenseVoiceSmall）。`,
   );
 }
 
@@ -115,7 +114,7 @@ export interface BuiltPrompt {
 
 export async function buildInboundPrompt(
   kap: KapClient,
-  feishu: FeishuApi,
+  chat: ChatApi,
   speechCfg: SpeechConfig,
   msg: InboundMessage,
   cleanText: string,
@@ -127,12 +126,17 @@ export async function buildInboundPrompt(
   const attachments = msg.attachments ?? [];
 
   for (const att of attachments) {
-    const res = await feishu.downloadResource(msg.messageId, att.fileKey, att.resourceType);
+    if (att.kind === "audio" && att.transcript?.trim()) {
+      transcripts.push(att.transcript.trim());
+      labels.push(`[语音转写：${att.transcript.trim()}]`);
+      continue;
+    }
+    const res = await chat.downloadResource(msg.messageId, att.fileKey, att.resourceType);
     if (res.data.length > MAX_INBOUND_BYTES) {
       throw new Error(`附件「${att.name}」超过 40MB 上限，暂时无法处理。`);
     }
     if (att.kind === "audio") {
-      const text = await transcribeSpeech(feishu, speechCfg, res.data, att.name, res.contentType || "audio/opus");
+      const text = await transcribeSpeech(chat, speechCfg, res.data, att.name, res.contentType || "audio/opus");
       if (text) transcripts.push(text);
       labels.push(`[语音转写：${text}]`);
       continue;
@@ -222,7 +226,7 @@ function safeDecode(s: string): string {
 }
 
 export async function sendOutboundFiles(
-  feishu: FeishuApi,
+  chat: ChatApi,
   target: ChatTarget,
   files: string[],
 ): Promise<void> {
@@ -231,15 +235,9 @@ export async function sendOutboundFiles(
       const name = path.basename(filePath);
       const buf = readFileSync(filePath);
       const ext = extOf(name);
-      if (IMAGE_EXTS.has(ext)) {
-        const key = await feishu.uploadImage(buf, name, mimeFromName(name));
-        await feishu.toChatImage(target, key);
-      } else {
-        const key = await feishu.uploadFile(buf, name, "stream");
-        await feishu.toChatFile(target, key);
-      }
+      await chat.sendMediaBuffer(target, buf, name, mimeFromName(name), IMAGE_EXTS.has(ext));
     } catch (err) {
-      console.warn("[media] 回传文件到飞书失败", filePath, err);
+      console.warn("[media] 回传文件到聊天端失败", filePath, err);
     }
   }
 }

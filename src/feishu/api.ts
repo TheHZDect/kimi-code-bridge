@@ -1,11 +1,8 @@
+import type { ChatApi, ChatTarget } from "../bridge/platform.js";
+
 const FEISHU_API = "https://open.feishu.cn/open-apis";
 
-/** 发送目标：单聊直接发到会话，群聊回复指定消息（继承话题并标明回复对象） */
-export interface ChatTarget {
-  chatId: string;
-  messageId: string;
-  chatType: "p2p" | "group";
-}
+export type { ChatTarget } from "../bridge/platform.js";
 
 /** Card 2.0 卡片 JSON（schema 2.0 的宽松结构，按需扩展） */
 export interface CardJson {
@@ -20,7 +17,8 @@ export interface CardJson {
  * 飞书 REST 轻封装：tenant_access_token 自动获取与缓存（提前 5 分钟过期），
  * 消息发送/原地编辑、reaction、CardKit 卡片操作。
  */
-export class FeishuApi {
+export class FeishuApi implements ChatApi {
+  readonly maxTextLength = 3500;
   private token: string | null = null;
   private tokenExpiresAt = 0;
   private botOpenId: string | null = null;
@@ -304,6 +302,22 @@ export class FeishuApi {
       { receive_id: chatId, msg_type: "file", content: JSON.stringify({ file_key: fileKey }) },
     );
     return data.message_id;
+  }
+
+  async sendMediaBuffer(
+    target: ChatTarget,
+    buf: Buffer,
+    fileName: string,
+    _mimeType: string,
+    isImage: boolean,
+  ): Promise<void> {
+    if (isImage) {
+      const key = await this.uploadImage(buf, fileName);
+      await this.toChatImage(target, key);
+    } else {
+      const key = await this.uploadFile(buf, fileName, "stream");
+      await this.toChatFile(target, key);
+    }
   }
 
   /** 单聊直接发言，群聊回复指定消息 */

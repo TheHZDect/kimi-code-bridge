@@ -1,37 +1,8 @@
 import * as Lark from "@larksuiteoapi/node-sdk";
 import { EventEmitter } from "node:events";
+import type { CardAction, InboundAttachment, InboundMessage } from "../bridge/platform.js";
 
-export interface InboundAttachment {
-  kind: "image" | "file" | "video" | "audio";
-  fileKey: string;
-  resourceType: "image" | "file";
-  name: string;
-  mimeType?: string;
-}
-
-export interface InboundMessage {
-  messageId: string;
-  chatId: string;
-  chatType: "p2p" | "group";
-  threadId?: string;
-  senderOpenId: string;
-  senderType: string; // "user" | "app"
-  messageType: string; // text / image / file / post / audio ...
-  text: string;
-  attachments?: InboundAttachment[];
-  mentions: Array<{ openId: string; name?: string; key?: string }>;
-  raw: unknown;
-}
-
-export interface CardAction {
-  messageId: string;
-  chatId: string;
-  operatorOpenId: string;
-  value: unknown;
-  option?: string;
-  formValue?: Record<string, unknown>;
-  raw: unknown;
-}
+export type { CardAction, InboundAttachment, InboundMessage } from "../bridge/platform.js";
 
 /**
  * 飞书通道：官方 SDK 长连接（WSClient）接收消息与卡片回调。

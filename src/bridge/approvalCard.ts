@@ -1,6 +1,6 @@
 import type { Interaction, KapClient } from "../kap/client.js";
 import type { CardJson, ChatTarget, FeishuApi } from "../feishu/api.js";
-import type { CardAction } from "../feishu/channel.js";
+import type { ApprovalController, CardAction } from "./platform.js";
 
 interface InteractionHandle {
   interactionId: string;
@@ -28,7 +28,7 @@ const fmt = (v: unknown): string => {
  * 审批 / 提问交互卡片：Kimi 跑到需要人拍板的节点时弹出。
  * 点按钮后写回 KAP，并把卡片原地更新成结果状态（防重复点击）。
  */
-export class ApprovalCardManager {
+export class ApprovalCardManager implements ApprovalController {
   private readonly handles = new Map<string, InteractionHandle>(); // messageId -> handle
   private readonly activeByInteraction = new Map<string, InteractionHandle>();
 

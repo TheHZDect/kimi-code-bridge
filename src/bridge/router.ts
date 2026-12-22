@@ -3,22 +3,26 @@ import path from "node:path";
 import type { KapClient, PermissionMode, PromptContentBlock } from "../kap/client.js";
 import { createSessionInRoot, effectiveDefaultWorkspace, normalizeRoot } from "../kap/workspace.js";
 import type { KapWs, KapWsEvent } from "../kap/ws.js";
-import type { FeishuApi } from "../feishu/api.js";
-import type { CardAction, InboundMessage } from "../feishu/channel.js";
+import type {
+  ApprovalController,
+  CardAction,
+  ChatApi,
+  ConsoleController,
+  InboundMessage,
+} from "./platform.js";
 import type { SpeechConfig } from "../config.js";
 import { SessionMap } from "./sessionMap.js";
 import { StreamingText } from "./streamingText.js";
 import { buildInboundPrompt, extractOutboundFiles, sendOutboundFiles } from "./media.js";
-import type { ConsoleCardManager } from "./consoleCard.js";
-import type { ApprovalCardManager } from "./approvalCard.js";
 
 export interface RouterDeps {
   kap: KapClient;
   kapWs: KapWs;
-  feishu: FeishuApi;
+  /** 平台消息通道（飞书 FeishuApi 或 QQ QQApi） */
+  feishu: ChatApi;
   sessionMap: SessionMap;
-  consoleCard: ConsoleCardManager;
-  approvalCard: ApprovalCardManager;
+  consoleCard: ConsoleController;
+  approvalCard: ApprovalController;
   defaultWorkspace: string;
   permissionMode: PermissionMode;
   speech?: SpeechConfig;
@@ -94,9 +98,12 @@ export class Router {
 
     if (text.startsWith("/")) {
       try {
+        const cmd = text.split(/\s+/, 1)[0];
+        // 先取消旧的输入接力再执行新命令：避免 /改名、/新建工作区 等刚发起的输入接力被立即清掉
+        if (cmd !== "/取消") {
+          await this.deps.consoleCard.cancelPending(SessionMap.conversationKey(msg));
+        }
         if (await this.handleCommand(msg, text)) {
-          const cmd = text.split(/\s+/, 1)[0];
-          if (cmd !== "/取消") await this.deps.consoleCard.cancelPending(SessionMap.conversationKey(msg));
           return;
         }
       } catch (err) {
@@ -350,6 +357,9 @@ export class Router {
       }
 
       default:
+        if (this.deps.consoleCard.quickCommand) {
+          return this.deps.consoleCard.quickCommand(msg, text);
+        }
         return false;
     }
   }
@@ -362,11 +372,12 @@ export class Router {
     let isNewSession = false;
     if (!binding || !binding.sessionId) {
       isNewSession = true;
-      const firstLabel = entry.text || entry.msg.attachments?.[0]?.name || "飞书会话";
+      const fallbackLabel = entry.msg.platform === "qq" ? "QQ会话" : "飞书会话";
+      const firstLabel = entry.text || entry.msg.attachments?.[0]?.name || fallbackLabel;
       const shortTitle = firstLabel.replace(/\s+/g, " ").slice(0, 20);
       const wsRoot = await effectiveDefaultWorkspace(kap, this.deps.defaultWorkspace);
       const session = await createSessionInRoot(kap, wsRoot, {
-        title: shortTitle || "飞书会话",
+        title: shortTitle || fallbackLabel,
         agentConfig: { permission_mode: this.deps.permissionMode },
       });
       const boundRoot = normalizeRoot(session.workspace_root || session.cwd || wsRoot);

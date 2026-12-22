@@ -2352,7 +2352,7 @@ var require_extension = __commonJS({
 var require_websocket = __commonJS({
   "node_modules/ws/lib/websocket.js"(exports2, module2) {
     "use strict";
-    var EventEmitter3 = require("events");
+    var EventEmitter4 = require("events");
     var https = require("https");
     var http = require("http");
     var net = require("net");
@@ -2385,7 +2385,7 @@ var require_websocket = __commonJS({
     var protocolVersions = [8, 13];
     var readyStates = ["CONNECTING", "OPEN", "CLOSING", "CLOSED"];
     var subprotocolRegex = /^[!#$%&'*+\-.0-9A-Z^_`|a-z~]+$/;
-    var WebSocket2 = class _WebSocket extends EventEmitter3 {
+    var WebSocket2 = class _WebSocket extends EventEmitter4 {
       /**
        * Create a new `WebSocket`.
        *
@@ -3447,7 +3447,7 @@ var require_subprotocol = __commonJS({
 var require_websocket_server = __commonJS({
   "node_modules/ws/lib/websocket-server.js"(exports2, module2) {
     "use strict";
-    var EventEmitter3 = require("events");
+    var EventEmitter4 = require("events");
     var http = require("http");
     var { Duplex } = require("stream");
     var { createHash } = require("crypto");
@@ -3460,7 +3460,7 @@ var require_websocket_server = __commonJS({
     var RUNNING = 0;
     var CLOSING = 1;
     var CLOSED = 2;
-    var WebSocketServer2 = class extends EventEmitter3 {
+    var WebSocketServer2 = class extends EventEmitter4 {
       /**
        * Create a `WebSocketServer` instance.
        *
@@ -25959,18 +25959,18 @@ var require_base64 = __commonJS({
 var require_eventemitter = __commonJS({
   "node_modules/@protobufjs/eventemitter/index.js"(exports2, module2) {
     "use strict";
-    module2.exports = EventEmitter3;
-    function EventEmitter3() {
+    module2.exports = EventEmitter4;
+    function EventEmitter4() {
       this._listeners = /* @__PURE__ */ Object.create(null);
     }
-    EventEmitter3.prototype.on = function on(evt, fn, ctx) {
+    EventEmitter4.prototype.on = function on(evt, fn, ctx) {
       (this._listeners[evt] || (this._listeners[evt] = [])).push({
         fn,
         ctx: ctx || this
       });
       return this;
     };
-    EventEmitter3.prototype.off = function off(evt, fn) {
+    EventEmitter4.prototype.off = function off(evt, fn) {
       if (evt === void 0)
         this._listeners = /* @__PURE__ */ Object.create(null);
       else {
@@ -25989,7 +25989,7 @@ var require_eventemitter = __commonJS({
       }
       return this;
     };
-    EventEmitter3.prototype.emit = function emit(evt) {
+    EventEmitter4.prototype.emit = function emit(evt) {
       var listeners = this._listeners[evt];
       if (listeners) {
         var args = [], i = 1;
@@ -127564,7 +127564,7 @@ ${lines.join("\n")}
 
 // src/index.ts
 var import_node_path8 = require("node:path");
-var import_node_fs8 = require("node:fs");
+var import_node_fs10 = require("node:fs");
 var import_node_http = require("node:http");
 
 // src/config.ts
@@ -127591,12 +127591,20 @@ function loadConfig(configPath = (0, import_node_path.join)(resolveDataDir(), "c
   }
   if (!(0, import_node_fs.existsSync)(configPath)) {
     throw new Error(
-      `\u7F3A\u5C11\u914D\u7F6E\u6587\u4EF6 ${configPath}\u3002\u8BF7\u521B\u5EFA\u8BE5 JSON \u6587\u4EF6\uFF0C\u586B\u5165 feishu.appId\u3001feishu.appSecret\uFF08\u5176\u4F59\u5B57\u6BB5\u53EF\u9009\uFF09\uFF0C\u6216\u8BA9 Kimi \u4F7F\u7528 kimi-code-bridge-setup \u6280\u80FD\u534F\u52A9\u914D\u7F6E\u3002`
+      `\u7F3A\u5C11\u914D\u7F6E\u6587\u4EF6 ${configPath}\u3002\u8BF7\u521B\u5EFA\u8BE5 JSON \u6587\u4EF6\uFF0C\u586B\u5165 feishu.appId/appSecret \u6216 qq.appId/appSecret\uFF08\u5176\u4F59\u5B57\u6BB5\u53EF\u9009\uFF09\uFF0C\u6216\u8BA9 Kimi \u4F7F\u7528 kimi-code-bridge-setup \u6280\u80FD\u534F\u52A9\u914D\u7F6E\u3002`
     );
   }
   const raw = JSON.parse((0, import_node_fs.readFileSync)(configPath, "utf8"));
-  if (!raw.feishu?.appId || !raw.feishu?.appSecret) {
-    throw new Error(`config.json \u7F3A\u5C11 feishu.appId / feishu.appSecret: ${configPath}`);
+  if (raw.feishu && (!raw.feishu.appId || !raw.feishu.appSecret)) {
+    throw new Error(`config.json \u7684 feishu \u914D\u7F6E\u4E0D\u5B8C\u6574\uFF0C\u9700\u540C\u65F6\u63D0\u4F9B appId \u4E0E appSecret: ${configPath}`);
+  }
+  if (raw.qq && (!raw.qq.appId || !raw.qq.appSecret)) {
+    throw new Error(`config.json \u7684 qq \u914D\u7F6E\u4E0D\u5B8C\u6574\uFF0C\u9700\u540C\u65F6\u63D0\u4F9B appId \u4E0E appSecret: ${configPath}`);
+  }
+  const feishu = raw.feishu?.appId && raw.feishu?.appSecret ? raw.feishu : void 0;
+  const qq = raw.qq?.appId && raw.qq?.appSecret ? raw.qq : void 0;
+  if (!feishu && !qq) {
+    throw new Error(`config.json \u81F3\u5C11\u9700\u8981\u914D\u7F6E\u4E00\u7EC4\u51ED\u8BC1\uFF1Afeishu.appId/appSecret \u6216 qq.appId/appSecret: ${configPath}`);
   }
   const speech = {
     provider: raw.bridge?.speech?.provider ?? "auto",
@@ -127610,7 +127618,8 @@ function loadConfig(configPath = (0, import_node_path.join)(resolveDataDir(), "c
   return {
     dataDir,
     configPath,
-    feishu: raw.feishu,
+    ...feishu ? { feishu } : {},
+    ...qq ? { qq } : {},
     bridge: {
       defaultWorkspace,
       permissionMode: raw.bridge?.permissionMode ?? "auto",
@@ -128142,6 +128151,7 @@ var FeishuApi = class {
   }
   appId;
   appSecret;
+  maxTextLength = 3500;
   token = null;
   tokenExpiresAt = 0;
   botOpenId = null;
@@ -128386,6 +128396,15 @@ var FeishuApi = class {
     );
     return data.message_id;
   }
+  async sendMediaBuffer(target, buf, fileName, _mimeType, isImage) {
+    if (isImage) {
+      const key = await this.uploadImage(buf, fileName);
+      await this.toChatImage(target, key);
+    } else {
+      const key = await this.uploadFile(buf, fileName, "stream");
+      await this.toChatFile(target, key);
+    }
+  }
   /** 单聊直接发言，群聊回复指定消息 */
   async toChatText(target, text) {
     return target.chatType === "group" ? this.replyText(target.messageId, text) : this.sendText(target.chatId, text);
@@ -128401,14 +128420,772 @@ var FeishuApi = class {
   }
 };
 
-// src/bridge/sessionMap.ts
+// src/qq/markdown.ts
+var ZWSP = "\u200B";
+function sanitizeQqMarkdown(text) {
+  let out = text.replace(/```[\w-]*\n?([\s\S]*?)```/g, (_m, body) => {
+    const trimmed = body.replace(/\n$/, "");
+    return trimmed.split("\n").map((line) => `    ${line}`).join("\n");
+  });
+  const lines = [];
+  for (const line of out.split("\n")) {
+    const trimmed = line.trim();
+    if (/^\|?[\s:|-]+\|[\s:|-]+$/.test(trimmed) && trimmed.includes("-")) continue;
+    if (trimmed.startsWith("|") && trimmed.endsWith("|") && trimmed.length > 1) {
+      const cells = trimmed.slice(1, -1).split("|").map((c) => c.trim()).filter(Boolean);
+      lines.push(cells.join(" | "));
+    } else {
+      lines.push(line);
+    }
+  }
+  out = lines.join("\n");
+  out = out.replace(/`([^`\n]+)`/g, "$1");
+  out = out.split("\n").map((line, i, arr) => i < arr.length - 1 && line && !line.endsWith(ZWSP) ? line + ZWSP : line).join("\n");
+  return out;
+}
+function defangUrls(text) {
+  return text.replace(/(https?:\/\/)(\S+)/g, (_m, _scheme, rest) => rest.replace(/\./g, "[.]"));
+}
+
+// src/qq/api.ts
+var TOKEN_URL = "https://bots.qq.com/app/getAppAccessToken";
+var PASSIVE_WINDOW_MS = 60 * 6e4;
+var PASSIVE_REPLY_LIMIT = 4;
+var MSG_TYPE_TEXT = 0;
+var MSG_TYPE_MARKDOWN = 2;
+var MSG_TYPE_TYPING = 6;
+var MSG_TYPE_MEDIA = 7;
+var STREAM_GENERATING = 1;
+var STREAM_DONE = 10;
+var URL_REJECT_CODE = 304003;
+var QqApiError = class extends Error {
+  constructor(code, message, httpStatus) {
+    super(message);
+    this.code = code;
+    this.httpStatus = httpStatus;
+    this.name = "QqApiError";
+  }
+  code;
+  httpStatus;
+};
+function qqP2pChatId(openid) {
+  return `qq:c2c:${openid}`;
+}
+function qqGroupChatId(groupOpenid) {
+  return `qq:group:${groupOpenid}`;
+}
+function qqTargetFromChatId(chatId, messageId = "") {
+  const isGroup = chatId.startsWith("qq:group:");
+  return { chatId, messageId, chatType: isGroup ? "group" : "p2p" };
+}
+var QQApi = class {
+  constructor(appId, appSecret, opts = {}) {
+    this.appId = appId;
+    this.appSecret = appSecret;
+    const base = opts.apiBaseUrl?.trim() || (opts.sandbox ? "https://sandbox.api.sgroup.qq.com" : "https://api.sgroup.qq.com");
+    this.apiBase = base.replace(/\/+$/, "");
+    this.tokenUrl = opts.tokenUrl || TOKEN_URL;
+  }
+  appId;
+  appSecret;
+  maxTextLength = 3500;
+  apiBase;
+  tokenUrl;
+  token = null;
+  tokenExpiresAt = 0;
+  refreshing = null;
+  anchors = /* @__PURE__ */ new Map();
+  streams = /* @__PURE__ */ new Map();
+  sentOwners = /* @__PURE__ */ new Map();
+  // messageId -> basePath（撤回用）
+  attachmentMeta = /* @__PURE__ */ new Map();
+  typingTimers = /* @__PURE__ */ new Map();
+  get authorizationTokenPrefix() {
+    return "QQBot ";
+  }
+  async getAuthorizationHeader() {
+    return `QQBot ${await this.accessToken()}`;
+  }
+  async accessToken() {
+    if (this.token && Date.now() < this.tokenExpiresAt - 6e4) return this.token;
+    if (!this.refreshing) {
+      this.refreshing = (async () => {
+        const res = await fetch(this.tokenUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ appId: this.appId, clientSecret: this.appSecret }),
+          signal: AbortSignal.timeout(3e4)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.access_token) {
+          throw new QqApiError(data.code ?? res.status, `\u83B7\u53D6 QQ access_token \u5931\u8D25\uFF1A${data.message ?? res.status}\uFF08\u8BF7\u68C0\u67E5 AppID/AppSecret \u662F\u5426\u6B63\u786E\uFF09`, res.status);
+        }
+        this.token = data.access_token;
+        this.tokenExpiresAt = Date.now() + Number(data.expires_in || 7200) * 1e3;
+        return data.access_token;
+      })().finally(() => {
+        this.refreshing = null;
+      });
+    }
+    return this.refreshing;
+  }
+  basePathFor(chatId, chatType) {
+    const isGroup = chatId.startsWith("qq:group:") || chatType === "group" && !chatId.startsWith("qq:c2c:");
+    const raw = chatId.replace(/^qq:(c2c|group):/, "");
+    return isGroup ? `/v2/groups/${encodeURIComponent(raw)}` : `/v2/users/${encodeURIComponent(raw)}`;
+  }
+  async request(method, path5, body, retryAuth = true, netAttempt = 0) {
+    const token = await this.accessToken();
+    const res = await fetch(`${this.apiBase}${path5}`, {
+      method,
+      headers: {
+        Authorization: `QQBot ${token}`,
+        ...body !== void 0 ? { "Content-Type": "application/json; charset=utf-8" } : {}
+      },
+      body: body !== void 0 ? JSON.stringify(body) : void 0,
+      signal: AbortSignal.timeout(3e4)
+    });
+    const text = await res.text();
+    let data = {};
+    try {
+      data = text.trim() ? JSON.parse(text) : {};
+    } catch {
+      if (!res.ok) throw new QqApiError(res.status, `QQ API ${method} ${path5} HTTP ${res.status}: ${text.slice(0, 200)}`, res.status);
+    }
+    const code = typeof data.code === "number" ? data.code : res.status >= 400 ? res.status : 0;
+    if (!res.ok || typeof data.code === "number" && data.code !== 0) {
+      if (res.status === 401 && retryAuth) {
+        this.token = null;
+        return this.request(method, path5, body, false, netAttempt);
+      }
+      if ((res.status === 429 || res.status >= 500) && netAttempt < 2) {
+        await new Promise((r) => setTimeout(r, netAttempt === 0 ? 1e3 : 2500));
+        return this.request(method, path5, body, retryAuth, netAttempt + 1);
+      }
+      const msg = data.message ?? data.msg ?? text.slice(0, 200);
+      throw new QqApiError(code || res.status, `QQ API ${method} ${path5.split("/messages")[0]}/messages \u5931\u8D25 code=${code}: ${msg}`, res.status);
+    }
+    return data;
+  }
+  async getGatewayUrl() {
+    const data = await this.request("GET", "/gateway");
+    if (!data.url) throw new Error("QQ /gateway \u54CD\u5E94\u7F3A\u5C11 url");
+    return data.url;
+  }
+  /** 记录一条入站消息的被动回复锚点（1 小时内最多 4 条普通被动消息，流式帧共用一条 msg_seq） */
+  noteInboundAnchor(chatId, msgId, eventId) {
+    this.anchors.set(chatId, {
+      msgId,
+      ...eventId ? { eventId } : {},
+      receivedAt: Date.now(),
+      used: 0
+    });
+  }
+  reserveAnchor(chatId) {
+    const a = this.anchors.get(chatId);
+    if (!a) return null;
+    if (Date.now() - a.receivedAt > PASSIVE_WINDOW_MS || a.used >= PASSIVE_REPLY_LIMIT) return null;
+    a.used += 1;
+    return { msgId: a.msgId, ...a.eventId ? { eventId: a.eventId } : {}, seq: a.used };
+  }
+  rememberSent(id, basePath) {
+    const mid = typeof id === "string" && id ? id : `local_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    this.sentOwners.set(mid, basePath);
+    if (this.sentOwners.size > 2e3) {
+      const first = this.sentOwners.keys().next().value;
+      if (first) this.sentOwners.delete(first);
+    }
+    return mid;
+  }
+  registerAttachmentMeta(fileKey, name, mime) {
+    this.attachmentMeta.set(fileKey, { name, mime });
+  }
+  async sendText(chatId, text) {
+    const target = qqTargetFromChatId(chatId);
+    return this.sendPlain(target, text);
+  }
+  async toChatText(target, text) {
+    return this.sendPlain(target, text);
+  }
+  async sendPlain(target, text) {
+    const base = this.basePathFor(target.chatId, target.chatType);
+    const parts = text.match(/[\s\S]{1,3500}/g) ?? [""];
+    let firstId = "";
+    for (const part of parts) {
+      const id = await this.sendOnePlain(base, target.chatId, part);
+      if (!firstId) firstId = id;
+    }
+    return firstId || this.rememberSent(void 0, base);
+  }
+  async sendOnePlain(base, chatId, rawText) {
+    const sendBody = async (body) => this.request("POST", `${base}/messages`, body);
+    const reserved = this.reserveAnchor(chatId);
+    const withAnchor = (useAnchor) => useAnchor && reserved ? {
+      msg_id: reserved.msgId,
+      msg_seq: reserved.seq,
+      ...reserved.eventId ? { event_id: reserved.eventId } : {}
+    } : {};
+    const attempt = async (markdown, useAnchor) => {
+      const payload = markdown ? { msg_type: MSG_TYPE_MARKDOWN, markdown: { content: sanitizeQqMarkdown(rawText) } } : { msg_type: MSG_TYPE_TEXT, content: rawText };
+      Object.assign(payload, withAnchor(useAnchor));
+      try {
+        const data = await sendBody(payload);
+        return this.rememberSent(data.id, base);
+      } catch (err) {
+        if (err instanceof QqApiError && err.code === URL_REJECT_CODE) {
+          if (markdown) {
+            payload.markdown.content = defangUrls(
+              String(payload.markdown.content)
+            );
+          } else {
+            payload.content = defangUrls(String(payload.content));
+          }
+          const data = await sendBody(payload);
+          return this.rememberSent(data.id, base);
+        }
+        throw err;
+      }
+    };
+    try {
+      return await attempt(true, true);
+    } catch (err1) {
+      try {
+        return await attempt(false, true);
+      } catch (err2) {
+        try {
+          return await attempt(false, false);
+        } catch {
+          throw err2 ?? err1;
+        }
+      }
+    }
+  }
+  /** 原地编辑：仅对仍打开的原生流式气泡有效 */
+  async editText(messageId, text) {
+    const state = this.streams.get(messageId);
+    if (!state || state.closed) throw new Error("QQ \u6D41\u5F0F\u6C14\u6CE1\u5DF2\u5173\u95ED\u6216\u975E\u6D41\u5F0F\u6D88\u606F");
+    const clean = sanitizeQqMarkdown(text.slice(0, this.maxTextLength)).slice(0, 4600);
+    if (clean === state.lastRaw) return;
+    await this.pushStreamFrame(state, STREAM_GENERATING, clean, false);
+  }
+  async openStream(target, initialText) {
+    const anchor = this.reserveAnchor(target.chatId);
+    if (!anchor) return null;
+    const base = this.basePathFor(target.chatId, target.chatType);
+    const raw = sanitizeQqMarkdown(initialText.slice(0, this.maxTextLength));
+    const body = {
+      input_mode: "replace",
+      input_state: STREAM_GENERATING,
+      content_type: "markdown",
+      content_raw: raw,
+      msg_id: anchor.msgId,
+      msg_seq: anchor.seq,
+      index: 0,
+      ...anchor.eventId ? { event_id: anchor.eventId } : {}
+    };
+    try {
+      let data;
+      try {
+        data = await this.request("POST", `${base}/stream_messages`, body);
+      } catch (err) {
+        if (err instanceof QqApiError && err.code === URL_REJECT_CODE) {
+          const defanged = defangUrls(raw);
+          body.content_raw = defanged;
+          data = await this.request("POST", `${base}/stream_messages`, body);
+          const sid = this.rememberSent(data.id, base);
+          this.streams.set(sid, {
+            target,
+            basePath: base,
+            anchorMsgId: anchor.msgId,
+            ...anchor.eventId ? { eventId: anchor.eventId } : {},
+            msgSeq: anchor.seq,
+            streamMsgId: typeof data.id === "string" ? data.id : sid,
+            lastRaw: defanged,
+            nextIndex: 1,
+            closed: false
+          });
+          return sid;
+        }
+        throw err;
+      }
+      const id = this.rememberSent(data.id, base);
+      this.streams.set(id, {
+        target,
+        basePath: base,
+        anchorMsgId: anchor.msgId,
+        ...anchor.eventId ? { eventId: anchor.eventId } : {},
+        msgSeq: anchor.seq,
+        streamMsgId: typeof data.id === "string" ? data.id : id,
+        lastRaw: String(body.content_raw ?? raw),
+        nextIndex: 1,
+        closed: false
+      });
+      return id;
+    } catch (err) {
+      console.warn("[qq] \u5F00\u542F\u539F\u751F\u6D41\u5F0F\u5931\u8D25\uFF0C\u672C\u8F6E\u964D\u7EA7\u4E3A\u8F93\u5165\u4E2D\u63D0\u793A + \u6700\u7EC8\u4E00\u6B21\u6027\u53D1\u9001\uFF1A", err instanceof Error ? err.message : err);
+      return null;
+    }
+  }
+  async pushStreamFrame(state, inputState, contentRaw, trackText) {
+    const sendWith = async (raw) => {
+      const body = {
+        input_mode: "replace",
+        input_state: inputState,
+        content_type: "markdown",
+        content_raw: raw,
+        msg_id: state.anchorMsgId,
+        msg_seq: state.msgSeq,
+        index: state.nextIndex,
+        ...state.eventId ? { event_id: state.eventId } : {},
+        ...state.streamMsgId ? { stream_msg_id: state.streamMsgId } : {}
+      };
+      const data = await this.request("POST", `${state.basePath}/stream_messages`, body);
+      if (!state.streamMsgId && typeof data.id === "string") state.streamMsgId = data.id;
+      state.nextIndex += 1;
+      if (trackText) state.lastRaw = raw;
+    };
+    try {
+      await sendWith(contentRaw);
+    } catch (err) {
+      if (err instanceof QqApiError && err.code === URL_REJECT_CODE) {
+        await sendWith(defangUrls(contentRaw));
+        return;
+      }
+      throw err;
+    }
+  }
+  async finishStream(messageId, finalText) {
+    const state = this.streams.get(messageId);
+    if (!state || state.closed) return false;
+    state.closed = true;
+    this.streams.delete(messageId);
+    await this.stopTyping(state.target).catch(() => void 0);
+    const clean = sanitizeQqMarkdown(finalText.slice(0, this.maxTextLength)).slice(0, 4600);
+    if (state.streamMsgId) {
+      try {
+        await this.pushStreamFrame(state, STREAM_DONE, clean + "\u200B", false);
+        return true;
+      } catch (err) {
+        console.warn("[qq] \u6D41\u5F0F\u6536\u5C3E\u5931\u8D25\uFF0C\u64A4\u56DE\u672A\u5B8C\u6210\u6C14\u6CE1\u6539\u53D1\u666E\u901A\u6D88\u606F\uFF1A", err instanceof Error ? err.message : err);
+        await this.recallMessage(messageId).catch(() => void 0);
+      }
+    }
+    try {
+      await this.sendPlain(state.target, clean);
+      return true;
+    } catch (err) {
+      console.warn("[qq] \u6700\u7EC8\u6587\u672C\u515C\u5E95\u53D1\u9001\u5931\u8D25\uFF1A", err instanceof Error ? err.message : err);
+      return false;
+    }
+  }
+  async sendTypingPacket(target) {
+    const base = this.basePathFor(target.chatId, target.chatType);
+    const a = this.anchors.get(target.chatId);
+    const body = {
+      msg_type: MSG_TYPE_TYPING,
+      input_notify: { input_type: 1, input_second: 60 },
+      ...a ? { msg_id: a.msgId } : {}
+    };
+    await this.request("POST", `${base}/messages`, body);
+  }
+  async startTyping(target) {
+    if (this.typingTimers.has(target.chatId)) return;
+    await this.sendTypingPacket(target).catch((err) => {
+      console.warn("[qq] \u53D1\u9001\u6B63\u5728\u8F93\u5165\u72B6\u6001\u5931\u8D25\uFF1A", err instanceof Error ? err.message : err);
+    });
+    const timer = setInterval(() => {
+      void this.sendTypingPacket(target).catch(() => void 0);
+    }, 45e3);
+    timer.unref();
+    this.typingTimers.set(target.chatId, timer);
+  }
+  async stopTyping(target) {
+    const timer = this.typingTimers.get(target.chatId);
+    if (timer) {
+      clearInterval(timer);
+      this.typingTimers.delete(target.chatId);
+    }
+  }
+  async addReaction(_messageId, _emojiType) {
+    return null;
+  }
+  async removeReaction(_messageId, _reactionId) {
+  }
+  async recallMessage(messageId) {
+    const basePath = this.sentOwners.get(messageId);
+    if (!basePath) throw new Error("QQ \u6D88\u606F\u6765\u6E90\u672A\u77E5\uFF0C\u8DF3\u8FC7\u64A4\u56DE");
+    await this.request("DELETE", `${basePath}/messages/${encodeURIComponent(messageId)}`);
+  }
+  async getBotOpenId() {
+    return "__qq_bot__";
+  }
+  async downloadResource(_messageId, fileKey, _type) {
+    const url = fileKey.startsWith("//") ? `https:${fileKey}` : fileKey;
+    const loopback = url.startsWith("http://127.0.0.1") || url.startsWith("http://localhost");
+    if (!url.startsWith("https://") && !loopback) throw new Error("QQ \u9644\u4EF6\u5730\u5740\u975E HTTPS\uFF0C\u5DF2\u62D2\u7EDD\u4E0B\u8F7D");
+    const res = await fetch(url, { signal: AbortSignal.timeout(6e4), redirect: "follow" });
+    if (!res.ok) throw new Error(`QQ \u9644\u4EF6\u4E0B\u8F7D\u5931\u8D25 HTTP ${res.status}`);
+    const data = Buffer.from(await res.arrayBuffer());
+    const meta = this.attachmentMeta.get(fileKey) ?? this.attachmentMeta.get(url);
+    const contentType = meta?.mime || res.headers.get("content-type") || "application/octet-stream";
+    return { data, contentType: contentType.split(";")[0].trim(), ...meta?.name ? { fileName: meta.name } : {} };
+  }
+  async sendMediaBuffer(target, buf, fileName, mimeType, isImage) {
+    const base = this.basePathFor(target.chatId, target.chatType);
+    const fileType = isImage ? 1 : mimeType === "video/mp4" ? 2 : 4;
+    let upload = await this.uploadMedia(base, fileType, buf, fileName);
+    let effectiveType = fileType;
+    if (!upload?.file_info && fileType === 1) {
+      upload = await this.uploadMedia(base, 4, buf, fileName);
+      effectiveType = 4;
+    }
+    const fileInfo = upload?.file_info;
+    if (typeof fileInfo !== "string" || !fileInfo) throw new Error(`QQ \u6587\u4EF6\u4E0A\u4F20\u54CD\u5E94\u7F3A\u5C11 file_info\uFF1A${JSON.stringify(upload).slice(0, 200)}`);
+    void effectiveType;
+    const sendMedia = async (useAnchor) => {
+      const body = { msg_type: MSG_TYPE_MEDIA, media: { file_info: fileInfo } };
+      const a = useAnchor ? this.reserveAnchor(target.chatId) : null;
+      if (a) Object.assign(body, { msg_id: a.msgId, msg_seq: a.seq, ...a.eventId ? { event_id: a.eventId } : {} });
+      const data = await this.request("POST", `${base}/messages`, body);
+      this.rememberSent(data.id, base);
+    };
+    try {
+      await sendMedia(true);
+    } catch {
+      await sendMedia(false);
+    }
+  }
+  async uploadMedia(base, fileType, buf, fileName) {
+    return this.request("POST", `${base}/files`, {
+      file_type: fileType,
+      srv_send_msg: false,
+      file_data: buf.toString("base64"),
+      file_name: fileName
+    });
+  }
+  stop() {
+    for (const timer of this.typingTimers.values()) clearInterval(timer);
+    this.typingTimers.clear();
+    for (const s of this.streams.values()) s.closed = true;
+    this.streams.clear();
+  }
+};
+
+// src/qq/channel.ts
+var import_node_events3 = require("node:events");
 var import_node_fs3 = require("node:fs");
+var OP_DISPATCH = 0;
+var OP_HEARTBEAT = 1;
+var OP_IDENTIFY = 2;
+var OP_RESUME = 6;
+var OP_RECONNECT = 7;
+var OP_INVALID_SESSION = 9;
+var OP_HELLO = 10;
+var OP_HEARTBEAT_ACK = 11;
+var GROUP_AND_C2C_EVENT_INTENT = 1 << 25;
+var QQChannel = class extends import_node_events3.EventEmitter {
+  constructor(api, opts = {}) {
+    super();
+    this.api = api;
+    this.opts = opts;
+    this.setMaxListeners(50);
+    this.on("error", () => void 0);
+    this.allowedUsers = (opts.allowedUsers ?? []).map((s) => s.trim()).filter(Boolean);
+    if (opts.ownerFile && (0, import_node_fs3.existsSync)(opts.ownerFile)) {
+      try {
+        const j = JSON.parse((0, import_node_fs3.readFileSync)(opts.ownerFile, "utf8"));
+        if (typeof j.ownerOpenId === "string" && j.ownerOpenId) this.ownerOpenId = j.ownerOpenId;
+      } catch {
+      }
+    }
+  }
+  api;
+  opts;
+  ws = null;
+  heartbeatTimer = null;
+  reconnectTimer = null;
+  reconnectDelayMs = 1500;
+  lastSeq = null;
+  sessionId = null;
+  lastAckAt = 0;
+  stopped = false;
+  allowedUsers;
+  ownerOpenId = null;
+  seenIds = /* @__PURE__ */ new Set();
+  seenOrder = [];
+  rejectNoticeAt = /* @__PURE__ */ new Map();
+  start() {
+    this.stopped = false;
+    void this.connect();
+  }
+  stop() {
+    this.stopped = true;
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    this.heartbeatTimer = null;
+    this.reconnectTimer = null;
+    try {
+      this.ws?.close();
+      this.ws?.terminate();
+    } catch {
+    }
+    this.ws = null;
+  }
+  async connect() {
+    if (this.stopped) return;
+    let url;
+    try {
+      url = await this.api.getGatewayUrl();
+    } catch (err) {
+      console.warn("[qq] \u83B7\u53D6\u7F51\u5173\u5730\u5740\u5931\u8D25\uFF0C\u7A0D\u540E\u91CD\u8BD5\uFF1A", err instanceof Error ? err.message : err);
+      this.scheduleReconnect();
+      return;
+    }
+    if (this.stopped) return;
+    console.log(`[qq] \u8FDE\u63A5\u7F51\u5173 ${url}\uFF08${this.sessionId ? "\u65AD\u7EBF\u7EED\u4F20" : "\u5168\u65B0\u63E1\u624B"}\uFF09`);
+    const ws = new wrapper_default(url, { handshakeTimeout: 2e4 });
+    this.ws = ws;
+    ws.on("message", (raw) => {
+      let frame;
+      try {
+        frame = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+      void this.handleFrame(ws, frame).catch((err) => {
+        console.warn("[qq] \u5904\u7406\u7F51\u5173\u5E27\u5931\u8D25\uFF1A", err instanceof Error ? err.message : err);
+      });
+    });
+    ws.on("error", (err) => {
+      this.emit("error", err);
+    });
+    ws.on("close", (code, reason) => {
+      if (this.ws !== ws) return;
+      this.ws = null;
+      if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+      const hint = code === 4004 ? "\uFF08\u9274\u6743\u5931\u8D25\uFF1A\u8BF7\u6838\u5BF9 QQ AppID/AppSecret\uFF09" : code === 4013 || code === 4014 ? "\uFF08\u610F\u56FE intents \u672A\u5728 QQ \u5F00\u653E\u5E73\u53F0\u540E\u53F0\u5F00\u901A\uFF0C\u8BF7\u786E\u8BA4\u5DF2\u5F00\u901A\u7FA4\u804A\u548C\u79C1\u804A\u6D88\u606F\u6743\u9650\u5E76\u4FDD\u5B58\uFF09" : "";
+      if (!this.stopped) {
+        console.warn(`[qq] \u7F51\u5173\u8FDE\u63A5\u65AD\u5F00 code=${code} ${reason.toString().slice(0, 120)} ${hint}\uFF0C\u7A0D\u540E\u91CD\u8FDE`);
+        this.scheduleReconnect();
+      }
+    });
+  }
+  scheduleReconnect() {
+    if (this.stopped || this.reconnectTimer) return;
+    const delay = this.reconnectDelayMs;
+    this.reconnectDelayMs = Math.min(this.reconnectDelayMs * 1.8, 3e4);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      void this.connect();
+    }, delay);
+    this.reconnectTimer.unref();
+  }
+  async handleFrame(ws, frame) {
+    if (typeof frame.s === "number") this.lastSeq = frame.s;
+    const op = frame.op;
+    if (op === OP_HELLO) {
+      this.reconnectDelayMs = 1500;
+      const hbMs = Number(frame.d?.heartbeat_interval) || 4e4;
+      this.lastAckAt = Date.now();
+      if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = setInterval(() => {
+        if (ws.readyState !== wrapper_default.OPEN) return;
+        if (Date.now() - this.lastAckAt > hbMs * 2.5) {
+          console.warn("[qq] \u5FC3\u8DF3\u957F\u65F6\u95F4\u672A\u786E\u8BA4\uFF0C\u4E3B\u52A8\u65AD\u5F00\u91CD\u8FDE");
+          ws.terminate();
+          return;
+        }
+        ws.send(JSON.stringify({ op: OP_HEARTBEAT, d: this.lastSeq }));
+      }, hbMs);
+      this.heartbeatTimer.unref();
+      const token = await this.api.getAuthorizationHeader();
+      if (this.sessionId && this.lastSeq !== null) {
+        ws.send(
+          JSON.stringify({
+            op: OP_RESUME,
+            d: { token, session_id: this.sessionId, seq: this.lastSeq }
+          })
+        );
+      } else {
+        ws.send(
+          JSON.stringify({
+            op: OP_IDENTIFY,
+            d: {
+              token,
+              intents: GROUP_AND_C2C_EVENT_INTENT,
+              shard: [0, 1],
+              properties: { os: "windows", browser: "kimi-code-bridge", device: "kimi-code-bridge" }
+            }
+          })
+        );
+      }
+      return;
+    }
+    if (op === OP_HEARTBEAT_ACK) {
+      this.lastAckAt = Date.now();
+      return;
+    }
+    if (op === OP_HEARTBEAT) {
+      if (ws.readyState === wrapper_default.OPEN) ws.send(JSON.stringify({ op: OP_HEARTBEAT, d: this.lastSeq }));
+      return;
+    }
+    if (op === OP_RECONNECT) {
+      ws.close(4e3);
+      return;
+    }
+    if (op === OP_INVALID_SESSION) {
+      this.sessionId = null;
+      this.lastSeq = null;
+      setTimeout(() => ws.close(4001), 1e3).unref();
+      return;
+    }
+    if (op !== OP_DISPATCH) return;
+    if (frame.t === "READY") {
+      this.sessionId = typeof frame.d?.session_id === "string" ? frame.d.session_id : null;
+      console.log("[qq] \u7F51\u5173\u63E1\u624B\u5B8C\u6210\uFF08READY\uFF09");
+      return;
+    }
+    if (frame.t === "RESUMED") {
+      console.log("[qq] \u7F51\u5173\u65AD\u7EBF\u7EED\u4F20\u5B8C\u6210\uFF08RESUMED\uFF09");
+      return;
+    }
+    if (frame.t === "C2C_MESSAGE_CREATE" || frame.t === "GROUP_AT_MESSAGE_CREATE") {
+      this.handleMessageEvent(String(frame.t), frame.id, frame.d ?? {});
+    }
+  }
+  isAuthorized(senderOpenId) {
+    if (this.allowedUsers.length > 0) {
+      return this.allowedUsers.includes(senderOpenId) || senderOpenId === this.ownerOpenId;
+    }
+    if (this.ownerOpenId) return senderOpenId === this.ownerOpenId;
+    this.ownerOpenId = senderOpenId;
+    this.saveOwner();
+    console.log(`[qq] \u5DF2\u81EA\u52A8\u7ED1\u5B9A\u9996\u4F4D\u79C1\u804A\u7528\u6237\u4E3A\u673A\u4E3B\uFF08openid=${senderOpenId}\uFF09\u3002\u5176\u4ED6\u7528\u6237\u9700\u52A0\u5165 qq.allowedUsers \u624D\u80FD\u4F7F\u7528\u3002`);
+    return true;
+  }
+  saveOwner() {
+    if (!this.opts.ownerFile || !this.ownerOpenId) return;
+    try {
+      const tmp = `${this.opts.ownerFile}.tmp`;
+      (0, import_node_fs3.writeFileSync)(tmp, JSON.stringify({ ownerOpenId: this.ownerOpenId }, null, 2), "utf8");
+      (0, import_node_fs3.renameSync)(tmp, this.opts.ownerFile);
+    } catch (err) {
+      console.warn("[qq] \u4FDD\u5B58\u673A\u4E3B\u7ED1\u5B9A\u6587\u4EF6\u5931\u8D25\uFF1A", err instanceof Error ? err.message : err);
+    }
+  }
+  handleMessageEvent(eventType, eventId, d) {
+    const msgId = typeof d.id === "string" ? d.id : "";
+    if (!msgId) return;
+    if (this.seenIds.has(msgId)) return;
+    this.seenIds.add(msgId);
+    this.seenOrder.push(msgId);
+    if (this.seenOrder.length > 1e3) {
+      const oldest = this.seenOrder.shift();
+      if (oldest) this.seenIds.delete(oldest);
+    }
+    const isGroup = eventType === "GROUP_AT_MESSAGE_CREATE";
+    const author = d.author ?? {};
+    const senderOpenId = String(
+      (isGroup ? author.member_openid ?? author.user_openid : author.user_openid) ?? ""
+    );
+    if (!senderOpenId) return;
+    if (!this.isAuthorized(senderOpenId)) {
+      console.warn(`[qq] \u5FFD\u7565\u672A\u6388\u6743\u7528\u6237\u6D88\u606F\uFF08openid=${senderOpenId}\uFF09\uFF0C\u53EF\u5728 config.json \u7684 qq.allowedUsers \u4E2D\u6DFB\u52A0`);
+      const last = this.rejectNoticeAt.get(senderOpenId) ?? 0;
+      if (Date.now() - last > 10 * 6e4 && !isGroup) {
+        this.rejectNoticeAt.set(senderOpenId, Date.now());
+        const chatIdTmp = qqP2pChatId(senderOpenId);
+        this.api.noteInboundAnchor(chatIdTmp, msgId, eventId);
+        void this.api.toChatText(
+          { chatId: chatIdTmp, messageId: msgId, chatType: "p2p" },
+          "\u672C\u673A\u5668\u4EBA\u4EC5\u5BF9\u673A\u4E3B\u5F00\u653E\u3002\u5982\u9700\u6388\u6743\u4F60\u7684 QQ \u4F7F\u7528\uFF0C\u8BF7\u628A\u4E0B\u9762\u8FD9\u4E32 openid \u53D1\u7ED9\u673A\u4E3B\uFF0C\u52A0\u5165 config.json \u7684 qq.allowedUsers\uFF1A\n" + senderOpenId
+        ).catch(() => void 0);
+      }
+      return;
+    }
+    const groupOpenId = typeof d.group_openid === "string" ? d.group_openid : "";
+    if (isGroup && !groupOpenId) return;
+    const chatId = isGroup ? qqGroupChatId(groupOpenId) : qqP2pChatId(senderOpenId);
+    let text = typeof d.content === "string" ? d.content : "";
+    const attachments = this.parseAttachments(d.attachments);
+    if (isGroup) {
+      text = text.replace(/<@[^>]+>/g, " ").replace(/^\s*@[^\s@]+\s+/, " ");
+    }
+    text = text.trim();
+    if (!text && attachments.length === 0) return;
+    this.api.noteInboundAnchor(chatId, msgId, eventId);
+    const msg = {
+      platform: "qq",
+      messageId: msgId,
+      chatId,
+      chatType: isGroup ? "group" : "p2p",
+      senderOpenId,
+      senderType: "user",
+      messageType: attachments.length === 0 ? "text" : attachments[0].kind,
+      text,
+      ...attachments.length > 0 ? { attachments } : {},
+      mentions: isGroup ? [{ openId: "__qq_bot__" }] : [],
+      raw: null
+    };
+    console.log(`[qq] \u6536\u5230\u6D88\u606F ${msg.chatType} from ${senderOpenId.slice(0, 8)}\u2026: ${text.slice(0, 60)}${attachments.length ? ` [\u9644\u4EF6x${attachments.length}]` : ""}`);
+    this.emit("message", msg);
+  }
+  parseAttachments(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    for (const item of raw) {
+      if (!item || typeof item !== "object") continue;
+      const a = item;
+      let url = typeof a.url === "string" ? a.url : "";
+      if (!url) continue;
+      if (url.startsWith("//")) url = `https:${url}`;
+      const loopback = url.startsWith("http://127.0.0.1") || url.startsWith("http://localhost");
+      if (!url.startsWith("https://") && !loopback) continue;
+      const mime = typeof a.content_type === "string" && a.content_type ? a.content_type : "";
+      const rawName = typeof a.filename === "string" && a.filename ? a.filename : "";
+      const isVoice = mime === "voice" || mime.startsWith("audio/");
+      const isImage = mime.startsWith("image/");
+      const isVideo = mime.startsWith("video/");
+      let fileKey = url;
+      let effectiveMime = mime || "application/octet-stream";
+      let name = rawName || `attachment_${Date.now()}`;
+      if (isVoice) {
+        if (typeof a.voice_wav_url === "string" && a.voice_wav_url) {
+          fileKey = a.voice_wav_url.startsWith("//") ? `https:${a.voice_wav_url}` : a.voice_wav_url;
+          effectiveMime = "audio/wav";
+          name = `${(rawName || "voice").replace(/\.[^.]+$/, "")}.wav`;
+        } else if (effectiveMime === "voice") {
+          effectiveMime = "audio/silk";
+          name = rawName || "voice.silk";
+        }
+      } else if (!rawName) {
+        const ext = effectiveMime.includes("png") ? ".png" : effectiveMime.includes("jpeg") || effectiveMime.includes("jpg") ? ".jpg" : ".bin";
+        name = `file_${Date.now()}${ext}`;
+      }
+      const asr = typeof a.asr_refer_text === "string" && a.asr_refer_text.trim() ? a.asr_refer_text.trim() : void 0;
+      this.api.registerAttachmentMeta(fileKey, name, effectiveMime);
+      out.push({
+        kind: isVoice ? "audio" : isImage ? "image" : isVideo ? "video" : "file",
+        fileKey,
+        resourceType: isImage ? "image" : "file",
+        name,
+        mimeType: effectiveMime,
+        ...asr ? { transcript: asr } : {}
+      });
+    }
+    return out;
+  }
+};
+
+// src/bridge/sessionMap.ts
+var import_node_fs4 = require("node:fs");
 var import_node_path3 = require("node:path");
 var SessionMap = class {
   constructor(filePath) {
     this.filePath = filePath;
-    if ((0, import_node_fs3.existsSync)(filePath)) {
-      this.state = JSON.parse((0, import_node_fs3.readFileSync)(filePath, "utf8"));
+    if ((0, import_node_fs4.existsSync)(filePath)) {
+      this.state = JSON.parse((0, import_node_fs4.readFileSync)(filePath, "utf8"));
     }
   }
   filePath;
@@ -128476,18 +129253,18 @@ var SessionMap = class {
   }
   save() {
     const tmp = `${this.filePath}.tmp`;
-    (0, import_node_fs3.writeFileSync)(tmp, JSON.stringify(this.state, null, 2));
-    (0, import_node_fs3.renameSync)(tmp, this.filePath);
+    (0, import_node_fs4.writeFileSync)(tmp, JSON.stringify(this.state, null, 2));
+    (0, import_node_fs4.renameSync)(tmp, this.filePath);
     void (0, import_node_path3.dirname)(this.filePath);
   }
 };
 
 // src/bridge/router.ts
-var import_node_fs6 = require("node:fs");
+var import_node_fs7 = require("node:fs");
 var import_node_path6 = __toESM(require("node:path"), 1);
 
 // src/kap/workspace.ts
-var import_node_fs4 = require("node:fs");
+var import_node_fs5 = require("node:fs");
 var import_node_os3 = require("node:os");
 var import_node_path4 = __toESM(require("node:path"), 1);
 function normalizeRoot(root) {
@@ -128525,7 +129302,7 @@ async function effectiveDefaultWorkspace(kap, configured) {
   if (configured.trim()) return normalizeRoot(configured);
   if (cachedAutoDefault && Date.now() - cachedAutoDefault.at < 6e4) return cachedAutoDefault.root;
   const { items } = await kap.listWorkspaces().catch(() => ({ items: [] }));
-  const candidates = items.filter((w) => w.root && isDesktopVisible(w) && (0, import_node_fs4.existsSync)(w.root)).sort((a, b) => String(b.last_opened_at ?? "").localeCompare(String(a.last_opened_at ?? "")));
+  const candidates = items.filter((w) => w.root && isDesktopVisible(w) && (0, import_node_fs5.existsSync)(w.root)).sort((a, b) => String(b.last_opened_at ?? "").localeCompare(String(a.last_opened_at ?? "")));
   const chosen = candidates.find((w) => w.kind === "managed")?.root ?? candidates[0]?.root ?? process.cwd();
   cachedAutoDefault = { root: normalizeRoot(chosen), at: Date.now() };
   return cachedAutoDefault.root;
@@ -128546,7 +129323,7 @@ function assertSafeWorkspaceTarget(target) {
   if (forbidden.some((f) => samePath(lower, f))) {
     throw new Error(`\u51FA\u4E8E\u5B89\u5168\u8003\u8651\u4E0D\u80FD\u628A\u7CFB\u7EDF\u76EE\u5F55\u8BBE\u4E3A\u5DE5\u4F5C\u533A\uFF1A${norm}`);
   }
-  if ((0, import_node_fs4.existsSync)(norm) && !(0, import_node_fs4.statSync)(norm).isDirectory()) {
+  if ((0, import_node_fs5.existsSync)(norm) && !(0, import_node_fs5.statSync)(norm).isDirectory()) {
     throw new Error(`\u76EE\u6807\u4F4D\u7F6E\u5DF2\u6709\u4E00\u4E2A\u540C\u540D\u6587\u4EF6\uFF0C\u4E0D\u662F\u6587\u4EF6\u5939\uFF1A${norm}`);
   }
 }
@@ -128580,28 +129357,38 @@ function resolveWorkspaceTarget(rawInput, baseDir) {
 }
 
 // src/bridge/streamingText.ts
-var UPDATE_INTERVAL_MS = 600;
-var TEXT_CHUNK = 3500;
 var StreamingText = class {
-  constructor(feishu, target) {
-    this.feishu = feishu;
+  constructor(chat, target) {
+    this.chat = chat;
     this.target = target;
   }
-  feishu;
+  chat;
   target;
   text = "";
   toolCount = 0;
   placeholderId = null;
   reactionId = null;
+  streamMode = false;
   timer = null;
   dirty = false;
   disposed = false;
   failures = 0;
   failedPermanently = false;
+  get chunkSize() {
+    return this.chat.maxTextLength || 3500;
+  }
   async start() {
-    this.reactionId = await this.feishu.addReaction(this.target.messageId, "Typing");
+    if (!this.chat.openStream) {
+      this.reactionId = await this.chat.addReaction(this.target.messageId, "Typing");
+    }
+    await this.chat.startTyping?.(this.target).catch(() => void 0);
     try {
-      this.placeholderId = await this.feishu.toChatText(this.target, "\u5904\u7406\u4E2D\u2026");
+      if (this.chat.openStream) {
+        this.placeholderId = await this.chat.openStream(this.target, "\u5904\u7406\u4E2D\u2026");
+        this.streamMode = this.placeholderId !== null;
+      } else {
+        this.placeholderId = await this.chat.toChatText(this.target, "\u5904\u7406\u4E2D\u2026");
+      }
     } catch (err) {
       console.warn("[reply] \u521B\u5EFA\u5360\u4F4D\u6D88\u606F\u5931\u8D25\uFF0C\u5C06\u6539\u4E3A\u7ED3\u675F\u65F6\u4E00\u6B21\u6027\u53D1\u9001", err);
       this.failedPermanently = true;
@@ -128629,21 +129416,21 @@ var StreamingText = class {
     this.timer = setTimeout(() => {
       this.timer = null;
       void this.flush();
-    }, UPDATE_INTERVAL_MS);
+    }, 600);
   }
   async flush() {
     if (!this.dirty || this.disposed || this.failedPermanently) return;
     this.dirty = false;
     if (!this.placeholderId) return;
-    const content = this.displayText(true).slice(0, TEXT_CHUNK);
+    const content = this.displayText(true).slice(0, this.chunkSize);
     try {
-      await this.feishu.editText(this.placeholderId, content);
+      await this.chat.editText(this.placeholderId, content);
       this.failures = 0;
     } catch (err) {
       this.failures += 1;
       if (this.failures >= 3) {
         this.failedPermanently = true;
-        console.warn("[reply] \u6587\u672C\u539F\u5730\u7F16\u8F91\u8FDE\u7EED\u5931\u8D25\uFF0C\u6539\u4E3A\u7ED3\u675F\u65F6\u4E00\u6B21\u6027\u53D1\u9001", err);
+        console.warn("[reply] \u6D41\u5F0F\u66F4\u65B0\u8FDE\u7EED\u5931\u8D25\uFF0C\u6539\u4E3A\u7ED3\u675F\u65F6\u4E00\u6B21\u6027\u53D1\u9001", err);
       }
     }
   }
@@ -128655,34 +129442,39 @@ var StreamingText = class {
     }
     if (finalText) this.text = finalText;
     if (this.reactionId) {
-      await this.feishu.removeReaction(this.target.messageId, this.reactionId).catch(() => void 0);
+      await this.chat.removeReaction(this.target.messageId, this.reactionId).catch(() => void 0);
       this.reactionId = null;
     }
+    await this.chat.stopTyping?.(this.target).catch(() => void 0);
     const body = this.text.trim() || this.displayText(false);
-    const firstChunk = body.slice(0, TEXT_CHUNK);
-    const rest = body.slice(TEXT_CHUNK);
-    if (this.placeholderId && !this.failedPermanently) {
-      await this.feishu.editText(this.placeholderId, firstChunk).catch(async () => {
+    const limit = this.chunkSize;
+    const firstChunk = body.slice(0, limit);
+    const rest = body.slice(limit);
+    if (this.streamMode && this.placeholderId && this.chat.finishStream) {
+      const handled = await this.chat.finishStream(this.placeholderId, firstChunk).catch(() => false);
+      if (!handled) await this.sendExtra(firstChunk);
+    } else if (this.placeholderId && !this.failedPermanently && !this.streamMode) {
+      await this.chat.editText(this.placeholderId, firstChunk).catch(async () => {
         await this.sendExtra(firstChunk);
       });
     } else {
       await this.sendExtra(firstChunk);
     }
-    for (let i = 0; i < rest.length; i += TEXT_CHUNK) {
-      await this.sendExtra(rest.slice(i, i + TEXT_CHUNK));
+    for (let i = 0; i < rest.length; i += limit) {
+      await this.sendExtra(rest.slice(i, i + limit));
     }
   }
   async sendExtra(text) {
-    if (this.placeholderId && !this.failedPermanently) {
-      await this.feishu.sendText(this.target.chatId, text).catch(() => void 0);
+    if (this.placeholderId && !this.failedPermanently && !this.streamMode) {
+      await this.chat.sendText(this.target.chatId, text).catch(() => void 0);
     } else {
-      await this.feishu.toChatText(this.target, text).catch(() => void 0);
+      await this.chat.toChatText(this.target, text).catch(() => void 0);
     }
   }
 };
 
 // src/bridge/media.ts
-var import_node_fs5 = require("node:fs");
+var import_node_fs6 = require("node:fs");
 var import_node_path5 = __toESM(require("node:path"), 1);
 var MAX_INBOUND_BYTES = 40 * 1024 * 1024;
 var MAX_OUTBOUND_BYTES = 30 * 1024 * 1024;
@@ -128769,12 +129561,12 @@ async function tryExternalStt(buf, fileName, mimeType, cfg) {
   const j = await res.json();
   return (j.text ?? "").trim();
 }
-async function transcribeSpeech(feishu, cfg, buf, fileName, mimeType) {
+async function transcribeSpeech(chat, cfg, buf, fileName, mimeType) {
   if (cfg.provider === "off") throw new Error("\u8BED\u97F3\u8F6C\u6587\u5B57\u529F\u80FD\u5DF2\u5173\u95ED\uFF08bridge.speech.provider=off\uFF09\u3002");
   const reasons = [];
-  if (cfg.provider === "auto" || cfg.provider === "feishu") {
+  if ((cfg.provider === "auto" || cfg.provider === "feishu") && chat.asrRecognize) {
     try {
-      const text = await feishu.asrRecognize(buf, "opus");
+      const text = await chat.asrRecognize(buf, "opus");
       if (text) return text;
       reasons.push("\u98DE\u4E66 ASR \u8FD4\u56DE\u4E86\u7A7A\u6587\u672C");
     } catch (err) {
@@ -128795,21 +129587,26 @@ async function transcribeSpeech(feishu, cfg, buf, fileName, mimeType) {
     }
   }
   throw new Error(
-    `\u8BED\u97F3\u6682\u65F6\u65E0\u6CD5\u8F6C\u6210\u6587\u5B57\uFF1A${reasons.join("\uFF1B")}\u3002\u53EF\u4EE5\u76F4\u63A5\u53D1\u6587\u5B57\uFF1B\u82E5\u8981\u542F\u7528\u8BED\u97F3\uFF0C\u53EF\u5728 data/config.json \u7684 bridge.speech \u91CC\u914D\u7F6E OpenAI \u517C\u5BB9\u7684 baseUrl/model\uFF08\u5982\u672C\u5730 Whisper \u6216\u7845\u57FA\u6D41\u52A8 SenseVoiceSmall\uFF09\u3002`
+    `\u8BED\u97F3\u6682\u65F6\u65E0\u6CD5\u8F6C\u6210\u6587\u5B57\uFF1A${reasons.join("\uFF1B")}\u3002\u53EF\u4EE5\u76F4\u63A5\u53D1\u6587\u5B57\uFF1B\u82E5\u8981\u542F\u7528\u8BED\u97F3\uFF0C\u53EF\u5728 config.json \u7684 bridge.speech \u91CC\u914D\u7F6E OpenAI \u517C\u5BB9\u7684 baseUrl/model\uFF08\u5982\u672C\u5730 Whisper \u6216\u7845\u57FA\u6D41\u52A8 SenseVoiceSmall\uFF09\u3002`
   );
 }
-async function buildInboundPrompt(kap, feishu, speechCfg, msg, cleanText, sessionId) {
+async function buildInboundPrompt(kap, chat, speechCfg, msg, cleanText, sessionId) {
   const mediaBlocks = [];
   const transcripts = [];
   const labels = [];
   const attachments = msg.attachments ?? [];
   for (const att of attachments) {
-    const res = await feishu.downloadResource(msg.messageId, att.fileKey, att.resourceType);
+    if (att.kind === "audio" && att.transcript?.trim()) {
+      transcripts.push(att.transcript.trim());
+      labels.push(`[\u8BED\u97F3\u8F6C\u5199\uFF1A${att.transcript.trim()}]`);
+      continue;
+    }
+    const res = await chat.downloadResource(msg.messageId, att.fileKey, att.resourceType);
     if (res.data.length > MAX_INBOUND_BYTES) {
       throw new Error(`\u9644\u4EF6\u300C${att.name}\u300D\u8D85\u8FC7 40MB \u4E0A\u9650\uFF0C\u6682\u65F6\u65E0\u6CD5\u5904\u7406\u3002`);
     }
     if (att.kind === "audio") {
-      const text = await transcribeSpeech(feishu, speechCfg, res.data, att.name, res.contentType || "audio/opus");
+      const text = await transcribeSpeech(chat, speechCfg, res.data, att.name, res.contentType || "audio/opus");
       if (text) transcripts.push(text);
       labels.push(`[\u8BED\u97F3\u8F6C\u5199\uFF1A${text}]`);
       continue;
@@ -128863,8 +129660,8 @@ function extractOutboundFiles(text, workspaceRoot) {
     if (!c.explicitLink && !MEDIA_EXTS.has(ext)) continue;
     if (found.includes(resolved)) continue;
     try {
-      if (!(0, import_node_fs5.existsSync)(resolved)) continue;
-      const st = (0, import_node_fs5.statSync)(resolved);
+      if (!(0, import_node_fs6.existsSync)(resolved)) continue;
+      const st = (0, import_node_fs6.statSync)(resolved);
       if (!st.isFile() || st.size === 0) continue;
       const limit = IMAGE_EXTS.has(ext) ? MAX_OUTBOUND_IMAGE_BYTES : MAX_OUTBOUND_BYTES;
       if (st.size > limit) continue;
@@ -128883,21 +129680,15 @@ function safeDecode(s) {
     return s;
   }
 }
-async function sendOutboundFiles(feishu, target, files) {
+async function sendOutboundFiles(chat, target, files) {
   for (const filePath of files) {
     try {
       const name = import_node_path5.default.basename(filePath);
-      const buf = (0, import_node_fs5.readFileSync)(filePath);
+      const buf = (0, import_node_fs6.readFileSync)(filePath);
       const ext = extOf(name);
-      if (IMAGE_EXTS.has(ext)) {
-        const key = await feishu.uploadImage(buf, name, mimeFromName(name));
-        await feishu.toChatImage(target, key);
-      } else {
-        const key = await feishu.uploadFile(buf, name, "stream");
-        await feishu.toChatFile(target, key);
-      }
+      await chat.sendMediaBuffer(target, buf, name, mimeFromName(name), IMAGE_EXTS.has(ext));
     } catch (err) {
-      console.warn("[media] \u56DE\u4F20\u6587\u4EF6\u5230\u98DE\u4E66\u5931\u8D25", filePath, err);
+      console.warn("[media] \u56DE\u4F20\u6587\u4EF6\u5230\u804A\u5929\u7AEF\u5931\u8D25", filePath, err);
     }
   }
 }
@@ -128954,9 +129745,11 @@ var Router = class {
     if (!text && !hasAttachments) return;
     if (text.startsWith("/")) {
       try {
+        const cmd = text.split(/\s+/, 1)[0];
+        if (cmd !== "/\u53D6\u6D88") {
+          await this.deps.consoleCard.cancelPending(SessionMap.conversationKey(msg));
+        }
         if (await this.handleCommand(msg, text)) {
-          const cmd = text.split(/\s+/, 1)[0];
-          if (cmd !== "/\u53D6\u6D88") await this.deps.consoleCard.cancelPending(SessionMap.conversationKey(msg));
           return;
         }
       } catch (err) {
@@ -129180,6 +129973,9 @@ ${created.root}`);
         return true;
       }
       default:
+        if (this.deps.consoleCard.quickCommand) {
+          return this.deps.consoleCard.quickCommand(msg, text);
+        }
         return false;
     }
   }
@@ -129190,11 +129986,12 @@ ${created.root}`);
     let isNewSession = false;
     if (!binding || !binding.sessionId) {
       isNewSession = true;
-      const firstLabel = entry.text || entry.msg.attachments?.[0]?.name || "\u98DE\u4E66\u4F1A\u8BDD";
+      const fallbackLabel = entry.msg.platform === "qq" ? "QQ\u4F1A\u8BDD" : "\u98DE\u4E66\u4F1A\u8BDD";
+      const firstLabel = entry.text || entry.msg.attachments?.[0]?.name || fallbackLabel;
       const shortTitle = firstLabel.replace(/\s+/g, " ").slice(0, 20);
       const wsRoot = await effectiveDefaultWorkspace(kap, this.deps.defaultWorkspace);
       const session = await createSessionInRoot(kap, wsRoot, {
-        title: shortTitle || "\u98DE\u4E66\u4F1A\u8BDD",
+        title: shortTitle || fallbackLabel,
         agentConfig: { permission_mode: this.deps.permissionMode }
       });
       const boundRoot = normalizeRoot(session.workspace_root || session.cwd || wsRoot);
@@ -129313,17 +130110,17 @@ ${created.root}`);
     }
     try {
       const tmp = `${file}.tmp`;
-      (0, import_node_fs6.writeFileSync)(tmp, JSON.stringify(records, null, 2));
-      (0, import_node_fs6.renameSync)(tmp, file);
+      (0, import_node_fs7.writeFileSync)(tmp, JSON.stringify(records, null, 2));
+      (0, import_node_fs7.renameSync)(tmp, file);
     } catch (err) {
       console.warn("[bridge] \u961F\u5217\u6301\u4E45\u5316\u5931\u8D25", err);
     }
   }
   loadQueue() {
     const file = this.queueFile();
-    if (!(0, import_node_fs6.existsSync)(file)) return;
+    if (!(0, import_node_fs7.existsSync)(file)) return;
     try {
-      const records = JSON.parse((0, import_node_fs6.readFileSync)(file, "utf8"));
+      const records = JSON.parse((0, import_node_fs7.readFileSync)(file, "utf8"));
       for (const r of records) {
         if (!r.key || !r.msg?.messageId) continue;
         const q = this.queues.get(r.key) ?? [];
@@ -129343,7 +130140,7 @@ ${created.root}`);
 };
 
 // src/bridge/consoleCard.ts
-var import_node_fs7 = require("node:fs");
+var import_node_fs8 = require("node:fs");
 var import_node_path7 = __toESM(require("node:path"), 1);
 var NEW_WS_VALUE = "__new_ws__";
 var NEW_SESSION_VALUE = "__new_session__";
@@ -129390,9 +130187,9 @@ var ConsoleCardManager = class {
     this.defaultPermissionMode = defaultPermissionMode;
     this.defaultWorkspace = defaultWorkspace;
     this.handlesFile = handlesFile;
-    if (handlesFile && (0, import_node_fs7.existsSync)(handlesFile)) {
+    if (handlesFile && (0, import_node_fs8.existsSync)(handlesFile)) {
       try {
-        const list = JSON.parse((0, import_node_fs7.readFileSync)(handlesFile, "utf8"));
+        const list = JSON.parse((0, import_node_fs8.readFileSync)(handlesFile, "utf8"));
         for (const h of list.slice(-100)) {
           if (h?.messageId && h?.cardId) this.handles.set(h.messageId, h);
         }
@@ -129413,8 +130210,8 @@ var ConsoleCardManager = class {
     try {
       const list = [...this.handles.values()].slice(-100);
       const tmp = `${this.handlesFile}.tmp`;
-      (0, import_node_fs7.writeFileSync)(tmp, JSON.stringify(list, null, 2));
-      (0, import_node_fs7.renameSync)(tmp, this.handlesFile);
+      (0, import_node_fs8.writeFileSync)(tmp, JSON.stringify(list, null, 2));
+      (0, import_node_fs8.renameSync)(tmp, this.handlesFile);
     } catch {
     }
   }
@@ -129469,7 +130266,7 @@ var ConsoleCardManager = class {
     const curRoot = binding?.workspaceRoot || await this.resolveDefaultRoot();
     const baseDir = defaultBaseDirFor(curRoot);
     const target = resolveWorkspaceTarget(rawInput, baseDir);
-    (0, import_node_fs7.mkdirSync)(target, { recursive: true });
+    (0, import_node_fs8.mkdirSync)(target, { recursive: true });
     const agentConfig = { permission_mode: binding?.permissionMode ?? this.defaultPermissionMode };
     const ws = await this.kap.createWorkspace({ root: target, name: shortName(target) }).catch(() => null);
     const session = ws?.id ? await this.kap.createSession({ workspaceId: ws.id, workspaceRoot: target, agentConfig }) : await createSessionInRoot(this.kap, target, { agentConfig });
@@ -130115,11 +130912,569 @@ ${detail}` : ""].filter(Boolean).join("\n")
   }
 };
 
+// src/bridge/textConsole.ts
+var import_node_fs9 = require("node:fs");
+var PENDING_TTL_MS2 = 5 * 6e4;
+function shortName2(root) {
+  const parts = root.replace(/[\\/]+$/, "").split(/[\\/]/).filter(Boolean);
+  return parts.at(-1) || root;
+}
+function sessionName2(s) {
+  const t = (s.title ?? "").trim();
+  if (t) return t;
+  return (s.last_prompt || "\u672A\u547D\u540D\u4F1A\u8BDD").replace(/\s+/g, " ").trim().slice(0, 14) || "\u672A\u547D\u540D\u4F1A\u8BDD";
+}
+var PERM_LABEL = {
+  manual: "\u59CB\u7EC8\u8BE2\u95EE",
+  auto: "\u5FC5\u8981\u65F6\u8BE2\u95EE",
+  yolo: "\u5B8C\u5168\u81EA\u52A8"
+};
+var TextConsoleController = class {
+  constructor(kap, chat, sessionMap, defaultPermissionMode, defaultWorkspace) {
+    this.kap = kap;
+    this.chat = chat;
+    this.sessionMap = sessionMap;
+    this.defaultPermissionMode = defaultPermissionMode;
+    this.defaultWorkspace = defaultWorkspace;
+  }
+  kap;
+  chat;
+  sessionMap;
+  defaultPermissionMode;
+  defaultWorkspace;
+  pending = /* @__PURE__ */ new Map();
+  async resolveDefaultRoot() {
+    return effectiveDefaultWorkspace(this.kap, this.defaultWorkspace);
+  }
+  async open(msg) {
+    const key = SessionMap.conversationKey(msg);
+    const binding = this.sessionMap.get(key);
+    const workspaceRoot = binding?.workspaceRoot ?? await this.resolveDefaultRoot();
+    let name = binding ? sessionName2(binding) : "\u672A\u7ED1\u5B9A";
+    let activity = "\u7A7A\u95F2";
+    let agent = {};
+    if (binding?.sessionId) {
+      const [s, a] = await Promise.all([
+        this.kap.getSession(binding.sessionId).catch(() => null),
+        this.kap.getAgentState(binding.sessionId).catch(() => ({}))
+      ]);
+      if (s) {
+        name = sessionName2(s);
+        activity = s.activity === "turn" ? "\u8FD0\u884C\u4E2D" : "\u7A7A\u95F2";
+      }
+      agent = a;
+    }
+    const { items: models } = await this.kap.listModels().catch(() => ({ items: [] }));
+    const modelId = agent.model ?? binding?.model;
+    const modelLabel = models.find((m) => m.model === modelId)?.display_name ?? modelId ?? "\u9ED8\u8BA4";
+    const thinking = agent.thinking ?? binding?.thinking ?? "\u9ED8\u8BA4";
+    const perm = agent.permission_mode ?? binding?.permissionMode ?? this.defaultPermissionMode;
+    const text = [
+      "\u3010Kimi \u63A7\u5236\u53F0\u3011",
+      `\u4F1A\u8BDD\uFF1A${name} (${binding?.sessionId ? binding.sessionId.slice(-4) : "----"}) \xB7 ${activity} \xB7 ${shortName2(workspaceRoot)}`,
+      `\u914D\u7F6E\uFF1A${modelLabel} \xB7 ${thinking} \xB7 ${PERM_LABEL[perm] ?? perm}`,
+      "",
+      "\u53D1\u9001\u6307\u4EE4\u64CD\u4F5C\uFF08\u4E0D\u5E26\u53C2\u6570\u67E5\u770B\u53EF\u9009\u5217\u8868\uFF09\uFF1A",
+      "/\u5DE5\u4F5C\u533A [\u5E8F\u53F7|\u65B0\u5EFA] \u2014 \u5207\u6362\u5DE5\u4F5C\u533A",
+      "/\u4F1A\u8BDD [\u5E8F\u53F7|\u65B0\u5EFA [\u540D\u5B57]] \u2014 \u5207\u6362/\u65B0\u5EFA\u4F1A\u8BDD",
+      "/\u6A21\u578B [\u5E8F\u53F7|\u540D\u79F0] \xB7 /\u601D\u8003 [\u6863\u4F4D] \xB7 /\u6743\u9650 [1|2|3]",
+      "/\u6539\u540D \u540D\u5B57 \xB7 /\u65B0\u4F1A\u8BDD \xB7 /\u505C\u6B62 \xB7 /\u72B6\u6001"
+    ].join("\n");
+    await this.chat.toChatText(msg, text);
+  }
+  async quickCommand(msg, text) {
+    const key = SessionMap.conversationKey(msg);
+    const [rawCmd] = text.split(/\s+/, 1);
+    const cmd = rawCmd.toLowerCase();
+    const arg = text.slice(rawCmd.length).trim();
+    switch (cmd) {
+      case "/\u5DE5\u4F5C\u533A":
+      case "/ws":
+        await this.handleWorkspaces(msg, key, arg);
+        return true;
+      case "/\u4F1A\u8BDD":
+      case "/sess":
+      case "/s":
+        await this.handleSessions(msg, key, arg);
+        return true;
+      case "/\u6A21\u578B":
+      case "/model":
+      case "/m":
+        await this.handleModels(msg, key, arg);
+        return true;
+      case "/\u601D\u8003":
+      case "/think":
+        await this.handleThinking(msg, key, arg);
+        return true;
+      case "/\u6743\u9650":
+      case "/perm":
+        await this.handlePerms(msg, key, arg);
+        return true;
+      default:
+        return false;
+    }
+  }
+  async workspaceEntries(currentRoot) {
+    const { items } = await this.kap.listWorkspaces().catch(() => ({ items: [] }));
+    const map = /* @__PURE__ */ new Map();
+    for (const w of items) {
+      if (!w.root) continue;
+      if (Array.isArray(w.visibility) && !w.visibility.includes("desktop")) continue;
+      const root = normalizeRoot(w.root);
+      const k = root.toLowerCase();
+      const prev = map.get(k);
+      if (!prev || prev.kind !== "managed" && w.kind === "managed") {
+        map.set(k, { root, label: (w.name ?? "").trim() || shortName2(root), kind: w.kind });
+      }
+    }
+    if (currentRoot && !map.has(normalizeRoot(currentRoot).toLowerCase())) {
+      const root = normalizeRoot(currentRoot);
+      map.set(root.toLowerCase(), { root, label: shortName2(root), kind: "current" });
+    }
+    return [...map.values()].sort((a, b) => a.root.localeCompare(b.root)).map(({ root, label }) => ({ root, label }));
+  }
+  async handleWorkspaces(msg, key, arg) {
+    const binding = this.sessionMap.get(key);
+    const currentRoot = binding?.workspaceRoot ?? await this.resolveDefaultRoot();
+    if (arg === "\u65B0\u5EFA") {
+      await this.startPromptForMessage(msg, "new_workspace");
+      return;
+    }
+    const entries = await this.workspaceEntries(currentRoot);
+    if (!arg) {
+      const lines = entries.slice(0, 20).map((e, i) => `${i + 1}. ${e.label}${samePath(e.root, currentRoot) ? " \u2713" : ""}\uFF08${e.root}\uFF09`);
+      await this.chat.toChatText(
+        msg,
+        `\u3010\u5DE5\u4F5C\u533A\u5217\u8868\u3011
+${lines.join("\n")}
+
+\u5207\u6362\u53D1\uFF1A/\u5DE5\u4F5C\u533A \u5E8F\u53F7\uFF1B\u65B0\u5EFA\u53D1\uFF1A/\u5DE5\u4F5C\u533A \u65B0\u5EFA`
+      );
+      return;
+    }
+    let target;
+    if (/^\d+$/.test(arg)) target = entries[Number(arg) - 1];
+    else target = entries.find((e) => e.label.toLowerCase() === arg.toLowerCase()) ?? entries.find((e) => e.label.toLowerCase().includes(arg.toLowerCase()));
+    if (!target) {
+      await this.chat.toChatText(msg, `\u6CA1\u627E\u5230\u5DE5\u4F5C\u533A\u300C${arg}\u300D\uFF0C\u53D1 /\u5DE5\u4F5C\u533A \u67E5\u770B\u7F16\u53F7\u3002`);
+      return;
+    }
+    const { items: allSessions } = await this.kap.listSessions({ pageSize: 100, archived: false }).catch(() => ({ items: [] }));
+    const latest = allSessions.filter((s) => samePath(s.workspace_root || s.cwd || "", target.root)).sort((a, b) => String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? "")))[0];
+    if (latest) {
+      const wsRoot = normalizeRoot(latest.workspace_root || latest.cwd || target.root);
+      this.sessionMap.bind(key, { sessionId: latest.id, workspaceRoot: wsRoot, title: sessionName2(latest) });
+      await this.chat.toChatText(msg, `\u5DF2\u5207\u6362\u5230\u5DE5\u4F5C\u533A ${target.label} \u7684\u4F1A\u8BDD\uFF1A${sessionName2(latest)}`);
+    } else {
+      await this.createSessionAndBind(key, target.root);
+      await this.chat.toChatText(msg, `\u5DF2\u5728\u5DE5\u4F5C\u533A ${target.label} \u65B0\u5EFA\u5E76\u7ED1\u5B9A\u4F1A\u8BDD\u3002`);
+    }
+  }
+  async handleSessions(msg, key, arg) {
+    const binding = this.sessionMap.get(key);
+    const wsRoot = binding?.workspaceRoot || await this.resolveDefaultRoot();
+    const { items: allSessions } = await this.kap.listSessions({ pageSize: 100, archived: false }).catch(() => ({ items: [] }));
+    const here = allSessions.filter((s) => samePath(s.workspace_root || s.cwd || "", wsRoot)).sort((a, b) => String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? "")));
+    if (arg.startsWith("\u65B0\u5EFA")) {
+      const title = arg.slice(2).trim();
+      const s = await this.createSessionAndBind(key, wsRoot, title || void 0);
+      await this.chat.toChatText(msg, `\u5DF2\u65B0\u5EFA\u5E76\u5207\u6362\u5230\u4F1A\u8BDD\uFF1A${sessionName2(s)}`);
+      return;
+    }
+    if (!arg) {
+      if (here.length === 0) {
+        await this.chat.toChatText(msg, "\u5F53\u524D\u5DE5\u4F5C\u533A\u8FD8\u6CA1\u6709\u4F1A\u8BDD\uFF0C\u53D1 /\u4F1A\u8BDD \u65B0\u5EFA \u521B\u5EFA\u4E00\u4E2A\u3002");
+        return;
+      }
+      const lines = here.slice(0, 20).map(
+        (s, i) => `${i + 1}. ${sessionName2(s)} \xB7 #${s.id.slice(-4)}${s.id === binding?.sessionId ? " \u2713" : ""}`
+      );
+      await this.chat.toChatText(
+        msg,
+        `\u3010\u4F1A\u8BDD\u5217\u8868\u3011\uFF08${shortName2(wsRoot)}\uFF09
+${lines.join("\n")}
+
+\u5207\u6362\u53D1\uFF1A/\u4F1A\u8BDD \u5E8F\u53F7\uFF1B\u65B0\u5EFA\u53D1\uFF1A/\u4F1A\u8BDD \u65B0\u5EFA [\u540D\u5B57]`
+      );
+      return;
+    }
+    let target;
+    if (/^\d+$/.test(arg)) target = here[Number(arg) - 1];
+    else target = here.find((s) => sessionName2(s).toLowerCase().includes(arg.toLowerCase()));
+    if (!target) {
+      await this.chat.toChatText(msg, `\u6CA1\u627E\u5230\u4F1A\u8BDD\u300C${arg}\u300D\uFF0C\u53D1 /\u4F1A\u8BDD \u67E5\u770B\u7F16\u53F7\u3002`);
+      return;
+    }
+    const root = normalizeRoot(target.workspace_root || target.cwd || wsRoot);
+    this.sessionMap.bind(key, { sessionId: target.id, workspaceRoot: root, title: sessionName2(target) });
+    await this.chat.toChatText(msg, `\u5DF2\u5207\u6362\u5230\u4F1A\u8BDD\uFF1A${sessionName2(target)}\uFF08#${target.id.slice(-4)}\uFF09`);
+  }
+  async handleModels(msg, key, arg) {
+    const binding = this.sessionMap.get(key);
+    if (!binding?.sessionId) {
+      await this.chat.toChatText(msg, "\u5F53\u524D\u5C1A\u672A\u7ED1\u5B9A\u4F1A\u8BDD\uFF0C\u76F4\u63A5\u53D1\u4E00\u53E5\u8BDD\u5F00\u59CB\u540E\u518D\u5207\u6362\u6A21\u578B\u3002");
+      return;
+    }
+    const { items: models } = await this.kap.listModels().catch(() => ({ items: [] }));
+    if (!arg) {
+      const cur2 = await this.kap.getAgentState(binding.sessionId).catch(() => ({}));
+      const lines = models.slice(0, 20).map((m, i) => `${i + 1}. ${m.display_name || m.model}${m.model === cur2.model ? " \u2713" : ""}`);
+      await this.chat.toChatText(msg, `\u3010\u6A21\u578B\u5217\u8868\u3011
+${lines.join("\n")}
+
+\u5207\u6362\u53D1\uFF1A/\u6A21\u578B \u5E8F\u53F7 \u6216 /\u6A21\u578B \u540D\u79F0`);
+      return;
+    }
+    let target;
+    if (/^\d+$/.test(arg)) target = models[Number(arg) - 1];
+    else {
+      const q = arg.toLowerCase();
+      target = models.find((m) => m.model.toLowerCase() === q) ?? models.find((m) => (m.display_name ?? "").toLowerCase() === q) ?? models.find((m) => m.model.toLowerCase().includes(q) || (m.display_name ?? "").toLowerCase().includes(q));
+    }
+    if (!target) {
+      await this.chat.toChatText(msg, `\u6CA1\u627E\u5230\u6A21\u578B\u300C${arg}\u300D\uFF0C\u53D1 /\u6A21\u578B \u67E5\u770B\u5217\u8868\u3002`);
+      return;
+    }
+    const cur = await this.kap.getAgentState(binding.sessionId).catch(() => ({}));
+    const patch = { model: target.model };
+    const curThinking = cur.thinking ?? binding.thinking;
+    if (target.support_efforts?.length && curThinking && !target.support_efforts.includes(curThinking)) {
+      patch.thinking = target.default_effort && target.support_efforts.includes(target.default_effort) ? target.default_effort : target.support_efforts[0];
+    }
+    const res = await this.kap.updateProfile(binding.sessionId, patch);
+    if (res.agent?.model) binding.model = res.agent.model;
+    if (res.agent?.thinking) binding.thinking = res.agent.thinking;
+    this.sessionMap.saveAll();
+    await this.chat.toChatText(
+      msg,
+      `\u5DF2\u5207\u6362\u6A21\u578B\u4E3A\uFF1A${target.display_name || target.model}${patch.thinking ? `\uFF08\u601D\u8003\u6863\u4F4D\u81EA\u52A8\u8C03\u6574\u4E3A ${patch.thinking}\uFF09` : ""}`
+    );
+  }
+  async handleThinking(msg, key, arg) {
+    const binding = this.sessionMap.get(key);
+    if (!binding?.sessionId) {
+      await this.chat.toChatText(msg, "\u5F53\u524D\u5C1A\u672A\u7ED1\u5B9A\u4F1A\u8BDD\u3002");
+      return;
+    }
+    const cur = await this.kap.getAgentState(binding.sessionId).catch(() => ({}));
+    const { items: models } = await this.kap.listModels().catch(() => ({ items: [] }));
+    const info = models.find((m) => m.model === (cur.model ?? binding.model));
+    const options = info?.support_efforts?.length ? info.support_efforts : ["on", "off"];
+    if (!arg) {
+      await this.chat.toChatText(msg, `\u5F53\u524D\u601D\u8003\u6863\u4F4D\uFF1A${cur.thinking ?? binding.thinking ?? "\u9ED8\u8BA4"}\uFF0C\u53EF\u9009\uFF1A${options.join(" / ")}
+\u53D1\u9001 /\u601D\u8003 \u6863\u4F4D \u5207\u6362\uFF08\u4E5F\u53EF\u53D1 /\u601D\u8003 ${options[0] ?? ""}\uFF09\u3002`);
+      return;
+    }
+    if (!options.includes(arg.toLowerCase())) {
+      await this.chat.toChatText(msg, `\u8BE5\u6A21\u578B\u4E0D\u652F\u6301\u601D\u8003\u6863\u4F4D\u300C${arg}\u300D\uFF0C\u53EF\u9009\uFF1A${options.join(" / ")}`);
+      return;
+    }
+    const value = options.find((o) => o.toLowerCase() === arg.toLowerCase()) ?? arg;
+    await this.kap.updateProfile(binding.sessionId, { thinking: value });
+    binding.thinking = value;
+    this.sessionMap.saveAll();
+    await this.chat.toChatText(msg, `\u601D\u8003\u5F3A\u5EA6\u5DF2\u5207\u6362\u4E3A\uFF1A${value}`);
+  }
+  async handlePerms(msg, key, arg) {
+    const binding = this.sessionMap.get(key);
+    if (!binding?.sessionId) {
+      await this.chat.toChatText(msg, "\u5F53\u524D\u5C1A\u672A\u7ED1\u5B9A\u4F1A\u8BDD\u3002");
+      return;
+    }
+    if (!arg) {
+      const cur = await this.kap.getAgentState(binding.sessionId).catch(() => ({}));
+      const mode2 = cur.permission_mode ?? binding.permissionMode ?? this.defaultPermissionMode;
+      await this.chat.toChatText(
+        msg,
+        `\u5F53\u524D\u6743\u9650\u6A21\u5F0F\uFF1A${PERM_LABEL[mode2] ?? mode2}
+1 \u59CB\u7EC8\u8BE2\u95EE\uFF08manual\uFF09
+2 \u5FC5\u8981\u65F6\u8BE2\u95EE\uFF08auto\uFF09
+3 \u5B8C\u5168\u81EA\u52A8\uFF08yolo\uFF09
+
+\u53D1\u9001 /\u6743\u9650 1\u3001/\u6743\u9650 2 \u6216 /\u6743\u9650 3 \u5207\u6362\u3002`
+      );
+      return;
+    }
+    const map = {
+      "1": "manual",
+      manual: "manual",
+      \u59CB\u7EC8\u8BE2\u95EE: "manual",
+      "2": "auto",
+      auto: "auto",
+      \u5FC5\u8981\u65F6\u8BE2\u95EE: "auto",
+      "3": "yolo",
+      yolo: "yolo",
+      \u5B8C\u5168\u81EA\u52A8: "yolo"
+    };
+    const mode = map[arg.toLowerCase()] ?? map[arg];
+    if (!mode) {
+      await this.chat.toChatText(msg, "\u65E0\u6CD5\u8BC6\u522B\u6743\u9650\u6863\u4F4D\uFF0C\u53EF\u9009 1\uFF08\u59CB\u7EC8\u8BE2\u95EE\uFF09/ 2\uFF08\u5FC5\u8981\u65F6\u8BE2\u95EE\uFF09/ 3\uFF08\u5B8C\u5168\u81EA\u52A8\uFF09\u3002");
+      return;
+    }
+    await this.kap.updateProfile(binding.sessionId, { permission_mode: mode });
+    binding.permissionMode = mode;
+    this.sessionMap.saveAll();
+    await this.chat.toChatText(msg, `\u6743\u9650\u6A21\u5F0F\u5DF2\u5207\u6362\u4E3A\uFF1A${PERM_LABEL[mode]}`);
+  }
+  async renameCurrent(contextKey, newTitle) {
+    const binding = this.sessionMap.get(contextKey);
+    const title = newTitle.replace(/\s+/g, " ").trim().slice(0, 60);
+    if (!binding || !binding.sessionId || !title) return false;
+    await this.kap.renameSession(binding.sessionId, title);
+    binding.title = title;
+    this.sessionMap.saveAll();
+    return true;
+  }
+  async createSessionAndBind(contextKey, workspaceRoot, title) {
+    const binding = this.sessionMap.get(contextKey);
+    const session = await createSessionInRoot(this.kap, workspaceRoot, {
+      ...title?.trim() ? { title: title.trim() } : {},
+      agentConfig: { permission_mode: binding?.permissionMode ?? this.defaultPermissionMode }
+    });
+    const boundRoot = normalizeRoot(session.workspace_root || session.cwd || workspaceRoot);
+    this.sessionMap.bind(contextKey, {
+      sessionId: session.id,
+      workspaceRoot: boundRoot,
+      title: session.title || title || sessionName2(session)
+    });
+    return session;
+  }
+  async createWorkspaceAndBind(contextKey, rawInput) {
+    const binding = this.sessionMap.get(contextKey);
+    const curRoot = binding?.workspaceRoot || await this.resolveDefaultRoot();
+    const target = resolveWorkspaceTarget(rawInput, defaultBaseDirFor(curRoot));
+    (0, import_node_fs9.mkdirSync)(target, { recursive: true });
+    const agentConfig = { permission_mode: binding?.permissionMode ?? this.defaultPermissionMode };
+    const ws = await this.kap.createWorkspace({ root: target, name: shortName2(target) }).catch(() => null);
+    const session = ws?.id ? await this.kap.createSession({ workspaceId: ws.id, workspaceRoot: target, agentConfig }) : await createSessionInRoot(this.kap, target, { agentConfig });
+    const boundRoot = normalizeRoot(session.workspace_root || session.cwd || target);
+    this.sessionMap.bind(contextKey, {
+      sessionId: session.id,
+      workspaceRoot: boundRoot,
+      title: session.title || sessionName2(session)
+    });
+    return { root: boundRoot, session };
+  }
+  async startPromptForMessage(msg, kind) {
+    const key = SessionMap.conversationKey(msg);
+    const binding = this.sessionMap.get(key);
+    const workspaceRoot = binding?.workspaceRoot || await this.resolveDefaultRoot();
+    this.pending.delete(key);
+    const baseDir = defaultBaseDirFor(workspaceRoot);
+    let text;
+    if (kind === "rename_session") {
+      if (!binding?.sessionId) {
+        await this.chat.toChatText(msg, "\u5F53\u524D\u8FD8\u6CA1\u6709\u7ED1\u5B9A\u4F1A\u8BDD\uFF0C\u65E0\u6CD5\u6539\u540D\u3002");
+        return false;
+      }
+      text = `\u91CD\u547D\u540D\u4F1A\u8BDD\uFF08\u5F53\u524D\uFF1A${binding.title || "\u672A\u547D\u540D"}\uFF09
+\u76F4\u63A5\u56DE\u590D\u65B0\u540D\u79F0\u5373\u53EF\uFF1B\u56DE\u590D\u300C\u53D6\u6D88\u300D\u9000\u51FA\uFF0C5 \u5206\u949F\u5185\u6709\u6548\u3002`;
+    } else if (kind === "new_session") {
+      text = `\u65B0\u5EFA\u4F1A\u8BDD\uFF08\u5728 ${shortName2(workspaceRoot)} \u4E0B\uFF09
+\u76F4\u63A5\u56DE\u590D\u65B0\u540D\u79F0\uFF1B\u56DE\u590D\u300C\u8DF3\u8FC7\u300D\u81EA\u52A8\u547D\u540D\u3002\u56DE\u590D\u300C\u53D6\u6D88\u300D\u9000\u51FA\u3002`;
+    } else {
+      text = `\u65B0\u5EFA\u5DE5\u4F5C\u533A
+\u8BF7\u56DE\u590D\u5B8C\u6574\u76EE\u5F55\u8DEF\u5F84\uFF08\u5982 D:\\AI\\MyProject\uFF09\uFF0C\u6216\u53EA\u53D1\u540D\u5B57\uFF08\u5EFA\u5728 ${baseDir} \u4E0B\uFF09\u3002\u56DE\u590D\u300C\u53D6\u6D88\u300D\u9000\u51FA\u3002`;
+    }
+    await this.chat.toChatText(msg, text);
+    this.pending.set(key, {
+      kind,
+      workspaceRoot,
+      baseDir,
+      operatorOpenId: msg.senderOpenId,
+      createdAt: Date.now()
+    });
+    return true;
+  }
+  async cancelPending(contextKey) {
+    return this.pending.delete(contextKey);
+  }
+  async tryHandleInputReply(msg, text) {
+    const key = SessionMap.conversationKey(msg);
+    const p = this.pending.get(key);
+    if (!p) return false;
+    if (Date.now() - p.createdAt > PENDING_TTL_MS2) {
+      this.pending.delete(key);
+      return false;
+    }
+    if (msg.chatType === "group" && p.operatorOpenId && msg.senderOpenId !== p.operatorOpenId) return false;
+    if ((msg.attachments?.length ?? 0) > 0) {
+      this.pending.delete(key);
+      return false;
+    }
+    const t = text.trim();
+    if (!t) return false;
+    if (t === "\u53D6\u6D88" || t.toLowerCase() === "cancel") {
+      this.pending.delete(key);
+      await this.chat.toChatText(msg, "\u5DF2\u53D6\u6D88\u672C\u6B21\u8F93\u5165\u3002");
+      return true;
+    }
+    try {
+      if (p.kind === "rename_session") {
+        const ok = await this.renameCurrent(key, t);
+        this.pending.delete(key);
+        await this.chat.toChatText(msg, ok ? `\u5DF2\u6539\u540D\u4E3A\uFF1A${t.replace(/\s+/g, " ").slice(0, 60)}` : "\u5F53\u524D\u6CA1\u6709\u53EF\u6539\u540D\u7684\u4F1A\u8BDD\u3002");
+        return true;
+      }
+      if (p.kind === "new_session") {
+        const title = t === "\u8DF3\u8FC7" || t.toLowerCase() === "auto" ? void 0 : t;
+        const s = await this.createSessionAndBind(key, p.workspaceRoot, title);
+        this.pending.delete(key);
+        await this.chat.toChatText(msg, `\u5DF2\u65B0\u5EFA\u5E76\u5207\u6362\u5230\u4F1A\u8BDD\uFF1A${sessionName2(s)}`);
+        return true;
+      }
+      const created = await this.createWorkspaceAndBind(key, t);
+      this.pending.delete(key);
+      await this.chat.toChatText(msg, `\u5DF2\u521B\u5EFA\u5DE5\u4F5C\u533A\u5E76\u5207\u6362\u5230\u65B0\u4F1A\u8BDD\uFF1A
+${created.root}`);
+      return true;
+    } catch (err) {
+      await this.chat.toChatText(
+        msg,
+        `\u64CD\u4F5C\u5931\u8D25\uFF1A${err instanceof Error ? err.message : String(err)}
+\u53EF\u91CD\u65B0\u56DE\u590D\u5185\u5BB9\uFF0C\u6216\u56DE\u590D\u300C\u53D6\u6D88\u300D\u9000\u51FA\u3002`
+      );
+      return true;
+    }
+  }
+  async handleAction(_action) {
+  }
+};
+
+// src/bridge/textApproval.ts
+var fmt2 = (v) => {
+  if (typeof v === "string") return v;
+  try {
+    return JSON.stringify(v, null, 2);
+  } catch {
+    return String(v);
+  }
+};
+var TextApprovalController = class {
+  // interaction_id -> handle
+  constructor(kap, chat) {
+    this.kap = kap;
+    this.chat = chat;
+  }
+  kap;
+  chat;
+  active = /* @__PURE__ */ new Map();
+  async present(sessionId, contextKey, target) {
+    const { items } = await this.kap.listInteractions(sessionId);
+    const liveIds = new Set(items.map((it) => it.interaction_id));
+    for (const [id, h] of [...this.active.entries()]) {
+      if (h.contextKey === contextKey && (!liveIds.has(id) || h.answered)) this.active.delete(id);
+    }
+    for (const it of items) {
+      if (this.active.has(it.interaction_id)) continue;
+      this.active.set(it.interaction_id, {
+        interaction: it,
+        sessionId,
+        contextKey,
+        target: { ...target },
+        answered: false
+      });
+      await this.chat.toChatText(target, this.renderPrompt(it)).catch((err) => {
+        console.warn("[approval] \u53D1\u9001\u6587\u672C\u5BA1\u6279\u63D0\u793A\u5931\u8D25", err);
+      });
+    }
+  }
+  renderPrompt(it) {
+    if (it.kind === "approval") {
+      const detail = it.request.tool_input_display ? fmt2(it.request.tool_input_display).slice(0, 600) : "";
+      return [
+        "\u3010Kimi \u8BF7\u6C42\u5BA1\u6279\u3011",
+        `\u5DE5\u5177\uFF1A${it.request.tool_name ?? "\u672A\u77E5"}`,
+        `\u64CD\u4F5C\uFF1A${it.request.action ?? "\u6267\u884C\u5DE5\u5177"}`,
+        ...detail ? [`\u53C2\u6570\uFF1A${detail}`] : [],
+        "",
+        "\u76F4\u63A5\u56DE\u590D\uFF1A1 \u5141\u8BB8\u672C\u6B21 \uFF5C 2 \u672C\u4F1A\u8BDD\u5185\u603B\u662F\u5141\u8BB8 \uFF5C 3 \u62D2\u7EDD"
+      ].join("\n");
+    }
+    const lines = ["\u3010Kimi \u60F3\u95EE\u4F60\u3011"];
+    (it.request.questions ?? []).forEach((q, qi) => {
+      lines.push(`${qi + 1}. ${q.text ?? q.id}`);
+      (q.options ?? []).slice(0, 8).forEach((o, oi) => {
+        lines.push(`   ${oi + 1}) ${o.label || o.id}${o.description ? `\uFF08${o.description}\uFF09` : ""}`);
+      });
+    });
+    lines.push("", "\u56DE\u590D\u9009\u9879\u7F16\u53F7\uFF08\u5982 1\uFF09\u6216\u76F4\u63A5\u8F93\u5165\u6587\u5B57\u7B54\u6848\uFF1B\u591A\u4E2A\u95EE\u9898\u8BF7\u6309\u987A\u5E8F\u6362\u884C\u56DE\u7B54\u3002");
+    return lines.join("\n");
+  }
+  async answerByText(contextKey, text) {
+    const t = text.trim();
+    if (!t) return false;
+    const candidates = [...this.active.values()].filter(
+      (h) => !h.answered && h.contextKey === contextKey
+    );
+    const pending = candidates.at(-1);
+    if (!pending) return false;
+    try {
+      if (pending.interaction.kind === "approval") {
+        const key = t.toLowerCase();
+        if (["1", "\u5141\u8BB8", "\u540C\u610F", "\u6279\u51C6", "approve", "ok", "yes", "y"].includes(key)) {
+          await this.kap.answerApproval(pending.sessionId, pending.interaction.interaction_id, "approved");
+          pending.answered = true;
+          this.active.delete(pending.interaction.interaction_id);
+          await this.chat.toChatText(pending.target, "\u5DF2\u5141\u8BB8\u672C\u6B21\u64CD\u4F5C\u3002");
+          return true;
+        }
+        if (["2", "\u603B\u662F\u5141\u8BB8", "\u672C\u4F1A\u8BDD\u5141\u8BB8", "always", "approve_all"].includes(key)) {
+          await this.kap.answerApproval(pending.sessionId, pending.interaction.interaction_id, "approved", void 0, "session");
+          pending.answered = true;
+          this.active.delete(pending.interaction.interaction_id);
+          await this.chat.toChatText(pending.target, "\u5DF2\u5141\u8BB8\uFF08\u672C\u4F1A\u8BDD\u5185\u540C\u7C7B\u64CD\u4F5C\u4E0D\u518D\u8BE2\u95EE\uFF09\u3002");
+          return true;
+        }
+        if (["3", "\u62D2\u7EDD", "\u4E0D\u540C\u610F", "reject", "no", "n"].includes(key)) {
+          await this.kap.answerApproval(pending.sessionId, pending.interaction.interaction_id, "rejected");
+          pending.answered = true;
+          this.active.delete(pending.interaction.interaction_id);
+          await this.chat.toChatText(pending.target, "\u5DF2\u62D2\u7EDD\u672C\u6B21\u64CD\u4F5C\u3002");
+          return true;
+        }
+        return false;
+      }
+      const questions = pending.interaction.request.questions ?? [];
+      const answers = {};
+      if (questions.length === 1) {
+        answers[questions[0].id] = resolveAnswer(questions[0].options ?? [], t);
+      } else {
+        const lines = t.split("\n").map((l) => l.trim()).filter(Boolean);
+        questions.forEach((q, i) => {
+          answers[q.id] = resolveAnswer(q.options ?? [], lines[i] ?? t);
+        });
+      }
+      await this.kap.answerQuestion(pending.sessionId, pending.interaction.interaction_id, answers);
+      pending.answered = true;
+      this.active.delete(pending.interaction.interaction_id);
+      await this.chat.toChatText(pending.target, "\u5DF2\u63D0\u4EA4\u56DE\u7B54\uFF0C\u7EE7\u7EED\u6267\u884C\u3002");
+      return true;
+    } catch (err) {
+      console.warn("[approval] \u6587\u672C\u5BA1\u6279\u63D0\u4EA4\u5931\u8D25\uFF1A", err instanceof Error ? err.message : err);
+      await this.chat.toChatText(pending.target, `\u63D0\u4EA4\u5BA1\u6279\u7ED3\u679C\u5931\u8D25\uFF1A${err instanceof Error ? err.message : err}`).catch(() => void 0);
+      return true;
+    }
+  }
+  async handleAction(_action) {
+  }
+};
+function resolveAnswer(options, input) {
+  const t = input.trim();
+  if (/^\d+$/.test(t)) {
+    const opt = options[Number(t) - 1];
+    if (opt) return { kind: "single", option_id: opt.id };
+  }
+  const byLabel = options.find((o) => o.label.toLowerCase() === t.toLowerCase() || o.id.toLowerCase() === t.toLowerCase());
+  if (byLabel) return { kind: "single", option_id: byLabel.id };
+  return { kind: "other", text: t };
+}
+
 // package.json
 var package_default = {
   name: "kimi-code-bridge",
-  version: "0.2.0",
-  description: "Kimi Code Bridge: connect IM channels (Feishu first) to local Kimi Code Desktop sessions via KAP",
+  version: "0.3.0",
+  description: "Kimi Code Bridge: connect Feishu / QQ bots to local Kimi Code Desktop sessions via KAP",
   type: "module",
   private: true,
   engines: {
@@ -130171,23 +131526,36 @@ function listenLocal(server, port) {
 async function main() {
   const config = loadConfig(process.env.KIMI_BRIDGE_CONFIG || void 0);
   const dataDir = config.dataDir || resolveDataDir();
-  (0, import_node_fs8.mkdirSync)(dataDir, { recursive: true });
+  (0, import_node_fs10.mkdirSync)(dataDir, { recursive: true });
   const port = Number(process.env.KIMI_BRIDGE_PORT || config.bridge.daemonPort || 17891);
   const touchFile = (0, import_node_path8.join)(dataDir, "heartbeat.touch");
   const pidFile = (0, import_node_path8.join)(dataDir, "daemon.pid");
   let lastTouchAt = Date.now();
   const touchMtime = () => {
     try {
-      return (0, import_node_fs8.statSync)(touchFile).mtimeMs;
+      return (0, import_node_fs10.statSync)(touchFile).mtimeMs;
     } catch {
       return 0;
     }
   };
+  let closing = false;
+  const activeRouters = [];
+  const stoppers = [];
+  const startedChannels = [];
   const ctrl = (0, import_node_http.createServer)((req, res) => {
     const url = req.url?.split("?")[0] ?? "";
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     if (req.method === "GET" && url === "/health") {
-      res.end(JSON.stringify({ ok: true, pid: process.pid, version: VERSION, port, dataDir }));
+      res.end(
+        JSON.stringify({
+          ok: true,
+          pid: process.pid,
+          version: VERSION,
+          port,
+          dataDir,
+          channels: [...startedChannels]
+        })
+      );
       return;
     }
     if (req.method === "POST" && url === "/touch") {
@@ -130206,7 +131574,7 @@ async function main() {
   if (!await listenLocal(ctrl, port)) {
     process.exit(0);
   }
-  (0, import_node_fs8.writeFileSync)(pidFile, String(process.pid));
+  (0, import_node_fs10.writeFileSync)(pidFile, String(process.pid));
   lastTouchAt = Math.max(lastTouchAt, touchMtime());
   const server = await discoverKimiServer();
   console.log(`[kimi] \u5DF2\u8FDE\u63A5\u672C\u5730\u670D\u52A1 ${server.origin}`);
@@ -130215,49 +131583,96 @@ async function main() {
   kapWs.on("error", (err) => console.warn("[kimi] WS \u9519\u8BEF\uFF08\u5C06\u81EA\u52A8\u91CD\u8FDE\uFF09", err instanceof Error ? err.message : err));
   kapWs.start();
   kapWs.on("reconnecting", (info) => console.warn("[kimi] WS \u91CD\u8FDE\u4E2D", info));
-  const feishuApi = new FeishuApi(config.feishu.appId, config.feishu.appSecret);
   const sessionMap = new SessionMap((0, import_node_path8.join)(dataDir, "state.json"));
-  const consoleCard = new ConsoleCardManager(
-    kap,
-    feishuApi,
-    sessionMap,
-    config.bridge.permissionMode,
-    config.bridge.defaultWorkspace,
-    (0, import_node_path8.join)(dataDir, "console_handles.json")
-  );
-  const approvalCard = new ApprovalCardManager(kap, feishuApi);
-  const router = new Router({
-    kap,
-    kapWs,
-    feishu: feishuApi,
-    sessionMap,
-    consoleCard,
-    approvalCard,
-    defaultWorkspace: config.bridge.defaultWorkspace,
-    permissionMode: config.bridge.permissionMode,
-    speech: config.bridge.speech,
-    queueFilePath: (0, import_node_path8.join)(dataDir, "queue.json")
-  });
-  const channel = new FeishuChannel(config.feishu.appId, config.feishu.appSecret);
-  channel.on("message", (msg) => {
-    void router.handle(msg).catch((err) => console.error("[bridge] \u5904\u7406\u6D88\u606F\u5931\u8D25", err));
-  });
-  channel.on("cardAction", (action) => {
-    const detail = { value: action.value };
-    if (action.option) detail.option = action.option;
-    if (action.formValue && Object.keys(action.formValue).length > 0) detail.form = action.formValue;
-    console.log(`[feishu] \u5361\u7247\u56DE\u8C03 ${action.messageId} ${JSON.stringify(detail)}`);
-    void router.handleCardAction(action);
-  });
-  channel.on("error", (err) => console.error("[feishu] \u901A\u9053\u9519\u8BEF", err));
-  channel.start();
-  console.log(`[feishu] \u957F\u8FDE\u63A5\u5DF2\u542F\u52A8\uFF08pid=${process.pid}\uFF0C\u7AEF\u53E3 ${port}\uFF09\uFF0C\u7B49\u5F85\u6D88\u606F\u2026`);
+  if (config.feishu) {
+    const feishuApi = new FeishuApi(config.feishu.appId, config.feishu.appSecret);
+    const consoleCard = new ConsoleCardManager(
+      kap,
+      feishuApi,
+      sessionMap,
+      config.bridge.permissionMode,
+      config.bridge.defaultWorkspace,
+      (0, import_node_path8.join)(dataDir, "console_handles.json")
+    );
+    const approvalCard = new ApprovalCardManager(kap, feishuApi);
+    const router = new Router({
+      kap,
+      kapWs,
+      feishu: feishuApi,
+      sessionMap,
+      consoleCard,
+      approvalCard,
+      defaultWorkspace: config.bridge.defaultWorkspace,
+      permissionMode: config.bridge.permissionMode,
+      speech: config.bridge.speech,
+      queueFilePath: (0, import_node_path8.join)(dataDir, "queue.json")
+    });
+    activeRouters.push(router);
+    const channel = new FeishuChannel(config.feishu.appId, config.feishu.appSecret);
+    channel.on("message", (msg) => {
+      void router.handle(msg).catch((err) => console.error("[bridge] \u5904\u7406\u98DE\u4E66\u6D88\u606F\u5931\u8D25", err));
+    });
+    channel.on("cardAction", (action) => {
+      const detail = { value: action.value };
+      if (action.option) detail.option = action.option;
+      if (action.formValue && Object.keys(action.formValue).length > 0) detail.form = action.formValue;
+      console.log(`[feishu] \u5361\u7247\u56DE\u8C03 ${action.messageId} ${JSON.stringify(detail)}`);
+      void router.handleCardAction(action);
+    });
+    channel.on("error", (err) => console.error("[feishu] \u901A\u9053\u9519\u8BEF", err));
+    channel.start();
+    stoppers.push(() => channel.stop());
+    startedChannels.push("feishu");
+    console.log(`[feishu] \u957F\u8FDE\u63A5\u5DF2\u542F\u52A8\uFF08pid=${process.pid}\uFF0C\u7AEF\u53E3 ${port}\uFF09\uFF0C\u7B49\u5F85\u6D88\u606F\u2026`);
+  }
+  if (config.qq) {
+    const qqApi = new QQApi(config.qq.appId, config.qq.appSecret, {
+      sandbox: config.qq.sandbox,
+      apiBaseUrl: config.qq.apiBaseUrl
+    });
+    const qqConsole = new TextConsoleController(
+      kap,
+      qqApi,
+      sessionMap,
+      config.bridge.permissionMode,
+      config.bridge.defaultWorkspace
+    );
+    const qqApproval = new TextApprovalController(kap, qqApi);
+    const router = new Router({
+      kap,
+      kapWs,
+      feishu: qqApi,
+      sessionMap,
+      consoleCard: qqConsole,
+      approvalCard: qqApproval,
+      defaultWorkspace: config.bridge.defaultWorkspace,
+      permissionMode: config.bridge.permissionMode,
+      speech: config.bridge.speech,
+      queueFilePath: (0, import_node_path8.join)(dataDir, "queue.qq.json")
+    });
+    activeRouters.push(router);
+    const channel = new QQChannel(qqApi, {
+      allowedUsers: config.qq.allowedUsers,
+      ownerFile: (0, import_node_path8.join)(dataDir, "qq_owner.json")
+    });
+    channel.on("message", (msg) => {
+      void router.handle(msg).catch((err) => console.error("[bridge] \u5904\u7406 QQ \u6D88\u606F\u5931\u8D25", err));
+    });
+    channel.on("error", (err) => console.warn("[qq] \u901A\u9053\u8FDE\u63A5\u5F02\u5E38\uFF08\u5C06\u81EA\u52A8\u91CD\u8FDE\uFF09", err instanceof Error ? err.message : err));
+    channel.start();
+    stoppers.push(() => {
+      channel.stop();
+      qqApi.stop();
+    });
+    startedChannels.push("qq");
+    console.log(`[qq] \u7F51\u5173\u957F\u8FDE\u63A5\u5DF2\u542F\u52A8\uFF08pid=${process.pid}\uFF0C\u7AEF\u53E3 ${port}\uFF09\uFF0C\u7B49\u5F85\u6D88\u606F\u2026`);
+  }
   const idleExitMs = Number(process.env.KIMI_BRIDGE_IDLE_EXIT_MS ?? 0);
-  let closing = false;
   const watchdog = idleExitMs > 0 ? setInterval(() => {
     if (closing) return;
     const lastSeen = Math.max(lastTouchAt, touchMtime());
-    if (Date.now() - lastSeen > idleExitMs && !router.isBusy()) {
+    const busy = activeRouters.some((r) => r.isBusy());
+    if (Date.now() - lastSeen > idleExitMs && !busy) {
       console.log(`[bridge] \u8D85\u8FC7 ${Math.round(idleExitMs / 6e4)} \u5206\u949F\u65E0\u4F1A\u8BDD\u5FC3\u8DF3\u4E14\u65E0\u4EFB\u52A1\u8FD0\u884C\uFF0C\u81EA\u52A8\u9000\u51FA`);
       void shutdown(0);
     }
@@ -130268,13 +131683,13 @@ async function main() {
     closing = true;
     if (watchdog) clearInterval(watchdog);
     try {
-      channel.stop();
+      for (const stop of stoppers) stop();
       kapWs.stop();
       ctrl.close();
     } catch {
     }
     try {
-      if ((0, import_node_fs8.existsSync)(pidFile) && (0, import_node_fs8.readFileSync)(pidFile, "utf8") === String(process.pid)) (0, import_node_fs8.rmSync)(pidFile);
+      if ((0, import_node_fs10.existsSync)(pidFile) && (0, import_node_fs10.readFileSync)(pidFile, "utf8") === String(process.pid)) (0, import_node_fs10.rmSync)(pidFile);
     } catch {
     }
     setTimeout(() => process.exit(code), 300).unref();

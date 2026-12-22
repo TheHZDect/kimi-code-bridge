@@ -11,8 +11,24 @@ export interface SpeechConfig {
   language: string;
 }
 
+export interface FeishuCredentials {
+  appId: string;
+  appSecret: string;
+}
+
+export interface QQConfig {
+  appId: string;
+  appSecret: string;
+  /** true 时使用 QQ 沙箱 REST 域名 https://sandbox.api.sgroup.qq.com */
+  sandbox?: boolean;
+  apiBaseUrl?: string;
+  /** 可选：允许使用机器人的 QQ openid 白名单；不填则自动绑定首位私聊用户为机主 */
+  allowedUsers?: string[];
+}
+
 export interface BridgeConfig {
-  feishu: { appId: string; appSecret: string };
+  feishu?: FeishuCredentials;
+  qq?: QQConfig;
   bridge: {
     defaultWorkspace?: string;
     permissionMode: "manual" | "auto" | "yolo";
@@ -48,7 +64,8 @@ export function loadConfig(
 ): {
   dataDir: string;
   configPath: string;
-  feishu: BridgeConfig["feishu"];
+  feishu?: FeishuCredentials;
+  qq?: QQConfig;
   bridge: ResolvedBridgeConfig;
 } {
   const dataDir = dirname(configPath);
@@ -66,13 +83,21 @@ export function loadConfig(
 
   if (!existsSync(configPath)) {
     throw new Error(
-      `缺少配置文件 ${configPath}。请创建该 JSON 文件，填入 feishu.appId、feishu.appSecret（其余字段可选），或让 Kimi 使用 kimi-code-bridge-setup 技能协助配置。`,
+      `缺少配置文件 ${configPath}。请创建该 JSON 文件，填入 feishu.appId/appSecret 或 qq.appId/appSecret（其余字段可选），或让 Kimi 使用 kimi-code-bridge-setup 技能协助配置。`,
     );
   }
 
   const raw = JSON.parse(readFileSync(configPath, "utf8")) as BridgeConfig;
-  if (!raw.feishu?.appId || !raw.feishu?.appSecret) {
-    throw new Error(`config.json 缺少 feishu.appId / feishu.appSecret: ${configPath}`);
+  if (raw.feishu && (!raw.feishu.appId || !raw.feishu.appSecret)) {
+    throw new Error(`config.json 的 feishu 配置不完整，需同时提供 appId 与 appSecret: ${configPath}`);
+  }
+  if (raw.qq && (!raw.qq.appId || !raw.qq.appSecret)) {
+    throw new Error(`config.json 的 qq 配置不完整，需同时提供 appId 与 appSecret: ${configPath}`);
+  }
+  const feishu = raw.feishu?.appId && raw.feishu?.appSecret ? raw.feishu : undefined;
+  const qq = raw.qq?.appId && raw.qq?.appSecret ? raw.qq : undefined;
+  if (!feishu && !qq) {
+    throw new Error(`config.json 至少需要配置一组凭证：feishu.appId/appSecret 或 qq.appId/appSecret: ${configPath}`);
   }
   const speech: SpeechConfig = {
     provider: raw.bridge?.speech?.provider ?? "auto",
@@ -87,7 +112,8 @@ export function loadConfig(
   return {
     dataDir,
     configPath,
-    feishu: raw.feishu,
+    ...(feishu ? { feishu } : {}),
+    ...(qq ? { qq } : {}),
     bridge: {
       defaultWorkspace,
       permissionMode: raw.bridge?.permissionMode ?? "auto",
