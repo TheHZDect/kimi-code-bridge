@@ -1,6 +1,6 @@
 {
   "name": "kimi-code-bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Kimi Code Bridge: connect IM channels (Feishu first) to local Kimi Code Desktop sessions via KAP",
   "type": "module",
   "private": true,

@@ -28,6 +28,8 @@ export interface Workspace {
   root: string;
   name?: string;
   kind: "managed" | "implicit";
+  visibility?: string[];
+  last_opened_at?: string;
 }
 
 export interface TurnItem {

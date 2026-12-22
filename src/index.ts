@@ -40,7 +40,6 @@ async function main(): Promise<void> {
   const config = loadConfig(process.env.KIMI_BRIDGE_CONFIG || undefined);
   const dataDir = config.dataDir || resolveDataDir();
   mkdirSync(dataDir, { recursive: true });
-  mkdirSync(config.bridge.defaultWorkspace, { recursive: true });
 
   const port = Number(process.env.KIMI_BRIDGE_PORT || config.bridge.daemonPort || 17891);
   const touchFile = join(dataDir, "heartbeat.touch");

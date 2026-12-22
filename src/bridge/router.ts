@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import type { KapClient, PermissionMode, PromptContentBlock } from "../kap/client.js";
+import { createSessionInRoot, effectiveDefaultWorkspace, normalizeRoot } from "../kap/workspace.js";
 import type { KapWs, KapWsEvent } from "../kap/ws.js";
 import type { FeishuApi } from "../feishu/api.js";
 import type { CardAction, InboundMessage } from "../feishu/channel.js";
@@ -91,6 +92,25 @@ export class Router {
     const hasAttachments = (msg.attachments?.length ?? 0) > 0;
     if (!text && !hasAttachments) return;
 
+    if (text.startsWith("/")) {
+      try {
+        if (await this.handleCommand(msg, text)) {
+          const cmd = text.split(/\s+/, 1)[0];
+          if (cmd !== "/取消") await this.deps.consoleCard.cancelPending(SessionMap.conversationKey(msg));
+          return;
+        }
+      } catch (err) {
+        console.error("[bridge] 命令处理失败", err);
+        await this.deps.feishu
+          .toChatText(msg, `命令失败：${err instanceof Error ? err.message : err}`)
+          .catch(() => undefined);
+        return;
+      }
+    }
+
+    // 卡片发起的命名/新建工作区聊天接力优先于审批回答与普通入队
+    if (await this.deps.consoleCard.tryHandleInputReply(msg, text)) return;
+
     // 未开始斜杠命令的纯文字，优先视为对当前待答问题的回答
     if (text && !text.startsWith("/")) {
       const answered = await this.deps.approvalCard
@@ -100,16 +120,6 @@ export class Router {
           return false;
         });
       if (answered) return;
-    }
-
-    try {
-      if (text.startsWith("/") && (await this.handleCommand(msg, text))) return;
-    } catch (err) {
-      console.error("[bridge] 命令处理失败", err);
-      await this.deps.feishu
-        .toChatText(msg, `命令失败：${err instanceof Error ? err.message : err}`)
-        .catch(() => undefined);
-      return;
     }
 
     await this.enqueue(msg, text);
@@ -201,6 +211,12 @@ export class Router {
         // 卡片自解释，不再单独提供“帮助”入口，静默忽略避免误入模型提示
         return true;
 
+      case "/取消": {
+        const cancelled = await this.deps.consoleCard.cancelPending(key);
+        if (!cancelled) await this.deps.feishu.toChatText(msg, "当前没有待输入的操作。");
+        return true;
+      }
+
       case "/停止":
       case "/stop":
         if (binding) {
@@ -276,11 +292,30 @@ export class Router {
       case "/rename": {
         const newTitle = text.slice(rawCmd.length).trim();
         if (!newTitle) {
-          await this.deps.feishu.toChatText(msg, "用法：/改名 新会话名称");
+          await this.deps.consoleCard.startPromptForMessage(msg, "rename_session");
           return true;
         }
         const ok = await this.deps.consoleCard.renameCurrent(key, newTitle).catch(() => false);
-        await this.deps.feishu.toChatText(msg, ok ? `已改名为：${newTitle.replace(/\s+/g, " ").slice(0, 80)}` : "当前尚未绑定会话，无法改名。");
+        await this.deps.feishu.toChatText(msg, ok ? `已改名为：${newTitle.replace(/\s+/g, " ").slice(0, 60)}` : "当前尚未绑定会话，无法改名。");
+        return true;
+      }
+
+      case "/新建工作区": {
+        const arg = text.slice(rawCmd.length).trim();
+        if (!arg) {
+          await this.deps.consoleCard.startPromptForMessage(msg, "new_workspace");
+          return true;
+        }
+        const created = await this.deps.consoleCard.createWorkspaceAndBind(key, arg);
+        await this.deps.feishu.toChatText(msg, `已创建工作区并切换到新会话：\n${created.root}`);
+        return true;
+      }
+
+      case "/新建会话": {
+        const arg = text.slice(rawCmd.length).trim();
+        const wsRoot = binding?.workspaceRoot || (await effectiveDefaultWorkspace(this.deps.kap, this.deps.defaultWorkspace));
+        const s = await this.deps.consoleCard.createSessionAndBind(key, wsRoot, arg || undefined);
+        await this.deps.feishu.toChatText(msg, `已新建并切换到会话：${s.title || arg || "新会话"}`);
         return true;
       }
 
@@ -325,18 +360,19 @@ export class Router {
 
     let binding = sessionMap.get(key);
     let isNewSession = false;
-    if (!binding) {
+    if (!binding || !binding.sessionId) {
       isNewSession = true;
       const firstLabel = entry.text || entry.msg.attachments?.[0]?.name || "飞书会话";
       const shortTitle = firstLabel.replace(/\s+/g, " ").slice(0, 20);
-      const session = await kap.createSession({
-        workspaceRoot: this.deps.defaultWorkspace,
+      const wsRoot = await effectiveDefaultWorkspace(kap, this.deps.defaultWorkspace);
+      const session = await createSessionInRoot(kap, wsRoot, {
         title: shortTitle || "飞书会话",
         agentConfig: { permission_mode: this.deps.permissionMode },
       });
+      const boundRoot = normalizeRoot(session.workspace_root || session.cwd || wsRoot);
       binding = sessionMap.bind(key, {
         sessionId: session.id,
-        workspaceRoot: this.deps.defaultWorkspace,
+        workspaceRoot: boundRoot,
         title: session.title ?? shortTitle,
       });
     }

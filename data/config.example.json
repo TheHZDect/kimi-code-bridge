@@ -4,7 +4,6 @@
     "appSecret": "替换为你的AppSecret"
   },
   "bridge": {
-    "defaultWorkspace": "./workspace",
     "permissionMode": "auto",
     "replyStreaming": true,
     "daemonPort": 17891,

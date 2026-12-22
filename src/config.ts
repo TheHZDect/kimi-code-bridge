@@ -14,7 +14,7 @@ export interface SpeechConfig {
 export interface BridgeConfig {
   feishu: { appId: string; appSecret: string };
   bridge: {
-    defaultWorkspace: string;
+    defaultWorkspace?: string;
     permissionMode: "manual" | "auto" | "yolo";
     replyStreaming: boolean;
     daemonPort?: number;
@@ -22,7 +22,11 @@ export interface BridgeConfig {
   };
 }
 
-export type ResolvedBridgeConfig = Omit<BridgeConfig["bridge"], "speech" | "daemonPort"> & {
+export type ResolvedBridgeConfig = Omit<
+  BridgeConfig["bridge"],
+  "speech" | "daemonPort" | "defaultWorkspace"
+> & {
+  defaultWorkspace: string;
   speech: SpeechConfig;
   daemonPort: number;
 };
@@ -77,8 +81,8 @@ export function loadConfig(
     model: raw.bridge?.speech?.model ?? "",
     language: raw.bridge?.speech?.language ?? "zh",
   };
-  const rawWs = raw.bridge?.defaultWorkspace || "./workspace";
-  const defaultWorkspace = isAbsolute(rawWs) ? rawWs : resolve(dataDir, rawWs);
+  const rawWs = (raw.bridge?.defaultWorkspace ?? "").trim();
+  const defaultWorkspace = rawWs ? (isAbsolute(rawWs) ? rawWs : resolve(dataDir, rawWs)) : "";
 
   return {
     dataDir,

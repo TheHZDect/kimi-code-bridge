@@ -1,5 +1,14 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { AgentState, KapClient, ModelInfo, PermissionMode } from "../kap/client.js";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import type { AgentState, KapClient, ModelInfo, PermissionMode, Session } from "../kap/client.js";
+import {
+  createSessionInRoot,
+  defaultBaseDirFor,
+  effectiveDefaultWorkspace,
+  normalizeRoot,
+  resolveWorkspaceTarget,
+  samePath,
+} from "../kap/workspace.js";
 import type { CardJson, FeishuApi } from "../feishu/api.js";
 import type { CardAction, InboundMessage } from "../feishu/channel.js";
 import { SessionMap, type ConversationBinding } from "./sessionMap.js";
@@ -12,7 +21,27 @@ interface ConsoleHandle {
   workspaceRoot: string; // 卡片当前浏览的工作区
   chatId: string;
   chatType: "p2p" | "group";
+  lastOperatorOpenId?: string;
 }
+
+type InputKind = "rename_session" | "new_session" | "new_workspace";
+
+interface PendingInput {
+  kind: InputKind;
+  contextKey: string;
+  chatId: string;
+  chatType: "p2p" | "group";
+  operatorOpenId: string;
+  workspaceRoot: string;
+  baseDir: string;
+  promptMessageId: string;
+  createdAt: number;
+}
+
+const NEW_WS_VALUE = "__new_ws__";
+const NEW_SESSION_VALUE = "__new_session__";
+const RENAME_SESSION_VALUE = "__rename_session__";
+const PENDING_TTL_MS = 5 * 60_000;
 
 function plain(content: string): { tag: "plain_text"; content: string } {
   return { tag: "plain_text", content };
@@ -60,11 +89,12 @@ function thinkingOptions(
 }
 
 /**
- * 控制台卡片：工作区下拉 + 会话下拉 + 重命名一行表单 + 模型/思考/权限下拉。
- * 模型/思考/权限始终回显 KAP 实时 agent 状态，思考档位按当前模型 support_efforts 精确列出。
+ * 精简控制台卡片：状态行 + 工作区下拉（末项＋新建工作区）+ 会话下拉（底部重命名/新建）+ 模型思考 + 权限停止。
+ * 命名类输入走聊天框回复，完成后自动撤回提示语并原地刷新卡片，不在卡片里放常驻输入框。
  */
 export class ConsoleCardManager {
   private readonly handles = new Map<string, ConsoleHandle>();
+  private readonly pendingInputs = new Map<string, PendingInput>();
 
   constructor(
     private readonly kap: KapClient,
@@ -98,10 +128,14 @@ export class ConsoleCardManager {
     }
   }
 
+  private async resolveDefaultRoot(): Promise<string> {
+    return effectiveDefaultWorkspace(this.kap, this.defaultWorkspace);
+  }
+
   async open(msg: InboundMessage): Promise<void> {
     const contextKey = SessionMap.conversationKey(msg);
     const binding = this.sessionMap.get(contextKey);
-    const workspaceRoot = binding?.workspaceRoot ?? this.defaultWorkspace;
+    const workspaceRoot = binding?.workspaceRoot ?? (await this.resolveDefaultRoot());
     const cardJson = await this.buildCard(contextKey, workspaceRoot);
     const cardId = await this.feishu.createCard(cardJson);
     const messageId = await this.feishu.toChatCard(msg, cardId);
@@ -119,12 +153,51 @@ export class ConsoleCardManager {
 
   async renameCurrent(contextKey: string, newTitle: string): Promise<boolean> {
     const binding = this.sessionMap.get(contextKey);
-    const title = newTitle.replace(/\s+/g, " ").trim().slice(0, 80);
-    if (!binding || !title) return false;
+    const title = newTitle.replace(/\s+/g, " ").trim().slice(0, 60);
+    if (!binding || !binding.sessionId || !title) return false;
     await this.kap.renameSession(binding.sessionId, title);
     binding.title = title;
     this.sessionMap.saveAll();
+    await this.refreshForContext(contextKey, binding.workspaceRoot);
     return true;
+  }
+
+  async createSessionAndBind(contextKey: string, workspaceRoot: string, title?: string): Promise<Session> {
+    const binding = this.sessionMap.get(contextKey);
+    const session = await createSessionInRoot(this.kap, workspaceRoot, {
+      ...(title?.trim() ? { title: title.trim() } : {}),
+      agentConfig: { permission_mode: binding?.permissionMode ?? this.defaultPermissionMode },
+    });
+    const boundRoot = normalizeRoot(session.workspace_root || session.cwd || workspaceRoot);
+    this.sessionMap.bind(contextKey, {
+      sessionId: session.id,
+      workspaceRoot: boundRoot,
+      title: session.title || title || sessionName(session),
+    });
+    await this.refreshForContext(contextKey, boundRoot);
+    return session;
+  }
+
+  async createWorkspaceAndBind(
+    contextKey: string,
+    rawInput: string,
+  ): Promise<{ root: string; session: Session }> {
+    const binding = this.sessionMap.get(contextKey);
+    const curRoot = binding?.workspaceRoot || (await this.resolveDefaultRoot());
+    const baseDir = defaultBaseDirFor(curRoot);
+    const target = resolveWorkspaceTarget(rawInput, baseDir);
+    mkdirSync(target, { recursive: true });
+    const session = await createSessionInRoot(this.kap, target, {
+      agentConfig: { permission_mode: binding?.permissionMode ?? this.defaultPermissionMode },
+    });
+    const boundRoot = normalizeRoot(session.workspace_root || session.cwd || target);
+    this.sessionMap.bind(contextKey, {
+      sessionId: session.id,
+      workspaceRoot: boundRoot,
+      title: session.title || sessionName(session),
+    });
+    await this.refreshForContext(contextKey, boundRoot);
+    return { root: boundRoot, session };
   }
 
   async handleAction(action: CardAction): Promise<void> {
@@ -133,6 +206,7 @@ export class ConsoleCardManager {
       console.warn("[console] 未找到对应的控制台卡片句柄（可能重启过），忽略回调");
       return;
     }
+    handle.lastOperatorOpenId = action.operatorOpenId;
     const rawValue = (action.value ?? {}) as Record<string, unknown>;
     const fv = action.formValue ?? {};
     const act = String(rawValue.a ?? ("title" in fv ? "rename_session" : ""));
@@ -140,6 +214,7 @@ export class ConsoleCardManager {
       (typeof rawValue.value === "string" ? rawValue.value : undefined) ?? action.option ?? "";
 
     const contextKey = handle.contextKey;
+    let alreadyRefreshed = false;
 
     try {
       const binding = this.sessionMap.get(contextKey);
@@ -147,15 +222,48 @@ export class ConsoleCardManager {
       switch (act) {
         case "switch_ws": {
           if (!optionValue) break;
-          handle.workspaceRoot = optionValue;
+          if (optionValue === NEW_WS_VALUE) {
+            await this.startPrompt(handle, "new_workspace");
+            break;
+          }
+          const targetRoot = normalizeRoot(optionValue);
+          handle.workspaceRoot = targetRoot;
+          if (!binding || !binding.sessionId || !samePath(binding.workspaceRoot, targetRoot)) {
+            const { items: allSessions } = await this.kap
+              .listSessions({ pageSize: 100, archived: false })
+              .catch(() => ({ items: [] as Session[] }));
+            const latest = allSessions
+              .filter((s) => samePath(s.workspace_root || s.cwd || "", targetRoot))
+              .sort((a, b) => String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? "")))[0];
+            if (latest) {
+              const wsRoot = normalizeRoot(latest.workspace_root || latest.cwd || targetRoot);
+              this.sessionMap.bind(contextKey, {
+                sessionId: latest.id,
+                workspaceRoot: wsRoot,
+                title: sessionName(latest),
+              });
+              handle.workspaceRoot = wsRoot;
+            } else {
+              await this.createSessionAndBind(contextKey, targetRoot);
+              alreadyRefreshed = true;
+            }
+          }
           break;
         }
         case "switch_session": {
+          if (optionValue === NEW_SESSION_VALUE) {
+            await this.startPrompt(handle, "new_session");
+            break;
+          }
+          if (optionValue === RENAME_SESSION_VALUE) {
+            await this.startPrompt(handle, "rename_session");
+            break;
+          }
           const sid = String(optionValue || rawValue.sid || "");
           if (!sid) break;
           const session = await this.kap.getSession(sid).catch(() => null);
           if (!session) break;
-          const wsRoot = session.workspace_root ?? session.cwd ?? handle.workspaceRoot;
+          const wsRoot = normalizeRoot(session.workspace_root ?? session.cwd ?? handle.workspaceRoot);
           handle.workspaceRoot = wsRoot;
           this.sessionMap.bind(contextKey, {
             sessionId: session.id,
@@ -164,29 +272,23 @@ export class ConsoleCardManager {
           });
           break;
         }
-        case "rename_session": {
-          const fv = action.formValue ?? {};
-          const ok = await this.renameCurrent(contextKey, String(fv.title ?? "")).catch(() => false);
-          void ok;
+        case "new_session": {
+          await this.startPrompt(handle, "new_session");
           break;
         }
-        case "new_session": {
-          const wsRoot = handle.workspaceRoot || this.defaultWorkspace;
-          const session = await this.kap.createSession({
-            workspaceRoot: wsRoot,
-            title: `会话 ${new Date().toLocaleTimeString("zh-CN", { hour12: false, hour: "2-digit", minute: "2-digit" })}`,
-            agentConfig: { permission_mode: binding?.permissionMode ?? this.defaultPermissionMode },
-          });
-          this.sessionMap.bind(contextKey, {
-            sessionId: session.id,
-            workspaceRoot: wsRoot,
-            title: session.title ?? "新会话",
-          });
+        case "rename_session": {
+          const formTitle = String(fv.title ?? "").trim();
+          if (formTitle) {
+            const ok = await this.renameCurrent(contextKey, formTitle).catch(() => false);
+            alreadyRefreshed = ok;
+          } else {
+            await this.startPrompt(handle, "rename_session");
+          }
           break;
         }
         case "set_model": {
           if (!binding || !optionValue) break;
-          const { items: models } = await this.kap.listModels().catch(() => ({ items: [] }));
+          const { items: models } = await this.kap.listModels().catch(() => ({ items: [] as ModelInfo[] }));
           const target = models.find((m) => m.model === optionValue);
           const cur = await this.kap.getAgentState(binding.sessionId).catch(() => ({}) as AgentState);
           const patch: { model: string; thinking?: string } = { model: optionValue };
@@ -208,7 +310,7 @@ export class ConsoleCardManager {
         case "set_thinking": {
           if (!binding || !optionValue) break;
           const cur = await this.kap.getAgentState(binding.sessionId).catch(() => ({}) as AgentState);
-          const { items: models } = await this.kap.listModels().catch(() => ({ items: [] }));
+          const { items: models } = await this.kap.listModels().catch(() => ({ items: [] as ModelInfo[] }));
           const modelInfo = models.find((m) => m.model === (cur.model ?? binding.model));
           if (
             modelInfo?.support_efforts?.length &&
@@ -238,7 +340,7 @@ export class ConsoleCardManager {
       console.warn(`[console] 操作失败 a=${act}:`, err instanceof Error ? err.message : err);
     } finally {
       this.saveHandles();
-      await this.refresh(handle);
+      if (!alreadyRefreshed) await this.refresh(handle);
     }
   }
 
@@ -247,6 +349,14 @@ export class ConsoleCardManager {
     if (agent.thinking) binding.thinking = agent.thinking;
     if (agent.permission_mode) binding.permissionMode = agent.permission_mode;
     this.sessionMap.saveAll();
+  }
+
+  private async refreshForContext(contextKey: string, workspaceRoot?: string): Promise<void> {
+    const list = [...this.handles.values()].filter((h) => h.contextKey === contextKey).slice(-5);
+    for (const h of list) {
+      if (workspaceRoot) h.workspaceRoot = workspaceRoot;
+      await this.refresh(h);
+    }
   }
 
   private async refresh(handle: ConsoleHandle): Promise<void> {
@@ -260,6 +370,159 @@ export class ConsoleCardManager {
     }
   }
 
+  private async startPrompt(handle: ConsoleHandle, kind: InputKind): Promise<boolean> {
+    const contextKey = handle.contextKey;
+    const binding = this.sessionMap.get(contextKey);
+    if (kind === "rename_session" && (!binding || !binding.sessionId)) {
+      await this.feishu.sendText(handle.chatId, "当前还没有绑定会话，无法改名。先在会话下拉里选一个会话吧。").catch(() => undefined);
+      return false;
+    }
+
+    await this.cancelPending(contextKey);
+
+    const workspaceRoot = normalizeRoot(
+      handle.workspaceRoot || binding?.workspaceRoot || (await this.resolveDefaultRoot()),
+    );
+    const baseDir = defaultBaseDirFor(workspaceRoot);
+
+    let promptText = "";
+    if (kind === "rename_session") {
+      promptText = `重命名会话（当前：${binding?.title || "未命名"}）\n直接回复新名称即可；回复「取消」退出，5 分钟内有效。`;
+    } else if (kind === "new_session") {
+      promptText = `新建会话（在 ${shortName(workspaceRoot)} 下）\n直接回复新会话名称；想不填名字直接建，回复「跳过」。回复「取消」退出，5 分钟内有效。`;
+    } else {
+      promptText = `新建工作区\n请回复完整目录路径（如 D:\\AI\\MyProject），或只发名字（将建在 ${baseDir} 下）。回复「取消」退出，5 分钟内有效。`;
+    }
+
+    const promptMessageId = await this.feishu.sendText(handle.chatId, promptText);
+    this.pendingInputs.set(contextKey, {
+      kind,
+      contextKey,
+      chatId: handle.chatId,
+      chatType: handle.chatType,
+      operatorOpenId: handle.lastOperatorOpenId ?? "",
+      workspaceRoot,
+      baseDir,
+      promptMessageId,
+      createdAt: Date.now(),
+    });
+    return true;
+  }
+
+  async startPromptForMessage(msg: InboundMessage, kind: InputKind): Promise<boolean> {
+    const contextKey = SessionMap.conversationKey(msg);
+    const binding = this.sessionMap.get(contextKey);
+    const workspaceRoot = binding?.workspaceRoot || (await this.resolveDefaultRoot());
+    await this.cancelPending(contextKey);
+
+    const baseDir = defaultBaseDirFor(workspaceRoot);
+    let promptText = "";
+    if (kind === "rename_session") {
+      if (!binding || !binding.sessionId) {
+        await this.feishu.toChatText(msg, "当前还没有绑定会话，无法改名。");
+        return false;
+      }
+      promptText = `重命名会话（当前：${binding.title || "未命名"}）\n直接回复新名称即可；回复「取消」退出，5 分钟内有效。`;
+    } else if (kind === "new_session") {
+      promptText = `新建会话（在 ${shortName(workspaceRoot)} 下）\n直接回复新会话名称；想不填名字直接建，回复「跳过」。回复「取消」退出，5 分钟内有效。`;
+    } else {
+      promptText = `新建工作区\n请回复完整目录路径（如 D:\\AI\\MyProject），或只发名字（将建在 ${baseDir} 下）。回复「取消」退出，5 分钟内有效。`;
+    }
+    const promptMessageId = await this.feishu.sendText(msg.chatId, promptText);
+    this.pendingInputs.set(contextKey, {
+      kind,
+      contextKey,
+      chatId: msg.chatId,
+      chatType: msg.chatType,
+      operatorOpenId: msg.senderOpenId,
+      workspaceRoot,
+      baseDir,
+      promptMessageId,
+      createdAt: Date.now(),
+    });
+    return true;
+  }
+
+  async cancelPending(contextKey: string): Promise<boolean> {
+    const pending = this.pendingInputs.get(contextKey);
+    if (!pending) return false;
+    this.pendingInputs.delete(contextKey);
+    await this.feishu.recallMessage(pending.promptMessageId).catch(() => undefined);
+    return true;
+  }
+
+  /** 返回 true 表示这条消息已被待输入流程消费（不会发给模型） */
+  async tryHandleInputReply(msg: InboundMessage, text: string): Promise<boolean> {
+    const key = SessionMap.conversationKey(msg);
+    const pending = this.pendingInputs.get(key);
+    if (!pending) return false;
+
+    if (Date.now() - pending.createdAt > PENDING_TTL_MS) {
+      await this.cancelPending(key);
+      return false;
+    }
+    if (pending.chatType === "group" && pending.operatorOpenId && msg.senderOpenId !== pending.operatorOpenId) {
+      return false;
+    }
+
+    const hasAttachments = (msg.attachments?.length ?? 0) > 0;
+    if (msg.messageType !== "text" || hasAttachments) {
+      await this.cancelPending(key);
+      return false;
+    }
+
+    const t = text.trim();
+    if (!t) return false;
+    if (t === "取消" || t.toLowerCase() === "cancel") {
+      await this.cancelPending(key);
+      return true;
+    }
+
+    pending.createdAt = Date.now();
+    const recallPrompt = async () => {
+      this.pendingInputs.delete(key);
+      await this.feishu.recallMessage(pending.promptMessageId).catch(() => undefined);
+    };
+    const retryPrompt = async (reason: string) => {
+      await this.feishu
+        .editText(pending.promptMessageId, `${reason}\n请重新回复，或发「取消」退出。`)
+        .catch(() => undefined);
+    };
+
+    try {
+      if (pending.kind === "rename_session") {
+        const title = t.replace(/\s+/g, " ").slice(0, 60);
+        const ok = await this.renameCurrent(key, title);
+        if (!ok) {
+          await retryPrompt("当前没有可改名的会话或名称无效。");
+          return true;
+        }
+        await recallPrompt();
+        return true;
+      }
+
+      if (pending.kind === "new_session") {
+        const title = t === "跳过" || t.toLowerCase() === "auto" ? undefined : t.replace(/\s+/g, " ").slice(0, 60);
+        await this.createSessionAndBind(key, pending.workspaceRoot, title);
+        await recallPrompt();
+        return true;
+      }
+
+      const created = await this.createWorkspaceAndBind(key, t);
+      await recallPrompt();
+      const notice = `已创建工作区并切换到新会话：\n${created.root}`;
+      if (pending.chatType === "group") {
+        await this.feishu.replyText(msg.messageId, notice).catch(() => undefined);
+      } else {
+        await this.feishu.sendText(pending.chatId, notice).catch(() => undefined);
+      }
+      return true;
+    } catch (err) {
+      await retryPrompt(err instanceof Error ? err.message : String(err));
+      return true;
+    }
+  }
+
   private async buildCard(contextKey: string, workspaceRoot: string): Promise<CardJson> {
     const binding = this.sessionMap.get(contextKey);
     const elements: Record<string, unknown>[] = [];
@@ -267,7 +530,7 @@ export class ConsoleCardManager {
     let activity = "空闲";
     let currentName = binding ? sessionName(binding) : "未绑定";
     let agent: AgentState = {};
-    if (binding) {
+    if (binding?.sessionId) {
       const [s, a] = await Promise.all([
         this.kap.getSession(binding.sessionId).catch(() => null),
         this.kap.getAgentState(binding.sessionId).catch(() => ({}) as AgentState),
@@ -283,92 +546,81 @@ export class ConsoleCardManager {
     const currentThinking = agent.thinking ?? binding?.thinking ?? "";
     const currentPerm = agent.permission_mode ?? binding?.permissionMode ?? this.defaultPermissionMode;
 
+    const wsLabel = workspaceRoot ? shortName(workspaceRoot) : "未选择";
     elements.push({
       tag: "markdown",
-      content: `**${currentName}** (${binding ? binding.sessionId.slice(-4) : "----"}) · ${activity} · ${shortName(workspaceRoot)}`,
+      content: `**${currentName}** (${binding?.sessionId ? binding.sessionId.slice(-4) : "----"}) · ${activity} · ${wsLabel}`,
     });
 
-    // 工作区下拉（按 root 去重）
-    const { items: allSessions } = await this.kap
-      .listSessions({ pageSize: 100, archived: false })
-      .catch(() => ({ items: [] }));
-    const roots = new Map<string, string>();
-    for (const s of allSessions) {
-      const root = (s.workspace_root || s.cwd || "").replace(/[\\/]+$/, "");
-      if (root) roots.set(root.toLowerCase(), root);
-    }
-    roots.set(workspaceRoot.toLowerCase(), workspaceRoot);
+    const [{ items: allSessions }, { items: allWorkspaces }] = await Promise.all([
+      this.kap.listSessions({ pageSize: 100, archived: false }).catch(() => ({ items: [] as Session[] })),
+      this.kap.listWorkspaces().catch(() => ({ items: [] })),
+    ]);
 
-    const wsOptions = [...roots.values()].map((r) => ({
-      text: plain(shortName(r).slice(0, 24)),
-      value: r,
-    }));
+    // 工作区下拉：直接来自 KAP 工作区列表（按 root 去重、优先 managed 桌面正式项目），末项固定为新建入口
+    const wsMap = new Map<string, { root: string; label: string; kind: string }>();
+    for (const w of allWorkspaces) {
+      if (!w.root) continue;
+      if (Array.isArray(w.visibility) && !w.visibility.includes("desktop")) continue;
+      const root = normalizeRoot(w.root);
+      const key = root.toLowerCase();
+      const prev = wsMap.get(key);
+      if (!prev || (prev.kind !== "managed" && w.kind === "managed")) {
+        wsMap.set(key, { root, label: (w.name ?? "").trim() || shortName(root), kind: w.kind });
+      }
+    }
+    if (workspaceRoot && !wsMap.has(normalizeRoot(workspaceRoot).toLowerCase())) {
+      const root = normalizeRoot(workspaceRoot);
+      wsMap.set(root.toLowerCase(), { root, label: shortName(root), kind: "current" });
+    }
+
+    const entries = [...wsMap.values()];
+    const labelCounts = new Map<string, number>();
+    for (const e of entries) {
+      const k = e.label.toLowerCase();
+      labelCounts.set(k, (labelCounts.get(k) ?? 0) + 1);
+    }
+    const wsOptions = entries.map((e) => {
+      const parent = path.posix.basename(path.posix.dirname(e.root));
+      const label = (labelCounts.get(e.label.toLowerCase()) ?? 0) > 1 && parent
+        ? `${e.label}（${parent}）`
+        : e.label;
+      return { text: plain(label.slice(0, 28)), value: e.root };
+    });
+    wsOptions.push({ text: plain("＋ 新建工作区"), value: NEW_WS_VALUE });
+
+    const currentWsOption = wsOptions.find((o) => o.value !== NEW_WS_VALUE && samePath(o.value, workspaceRoot));
     elements.push({
       tag: "select_static",
       width: "fill",
-      placeholder: plain(`工作区：${shortName(workspaceRoot)}`),
-      ...(wsOptions.some((o) => o.value === workspaceRoot) ? { initial_option: workspaceRoot } : {}),
+      placeholder: plain(`工作区：${wsLabel}`),
+      ...(currentWsOption ? { initial_option: currentWsOption.value } : {}),
       behaviors: [{ type: "callback", value: { a: "switch_ws" } }],
       options: wsOptions,
     });
 
-    // 当前所选工作区下的会话下拉
+    // 会话下拉：只列当前工作区的会话，底部放重命名与新建动作项
     const sessionsHere = allSessions
-      .filter((s) => (s.workspace_root || s.cwd || "").replace(/[\\/]+$/, "").toLowerCase() === workspaceRoot.toLowerCase())
+      .filter((s) => samePath(s.workspace_root || s.cwd || "", workspaceRoot))
       .sort((a, b) => String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? "")));
 
     const sessionOptions = sessionsHere.slice(0, 40).map((s) => ({
       text: plain(`${sessionName(s)} · #${s.id.slice(-4)}`.slice(0, 40)),
       value: s.id,
     }));
+    if (binding?.sessionId) {
+      sessionOptions.push({ text: plain("✎ 重命名当前会话"), value: RENAME_SESSION_VALUE });
+    }
+    sessionOptions.push({ text: plain("＋ 新建会话"), value: NEW_SESSION_VALUE });
+
+    const hasCurrentSession = sessionOptions.some((o) => o.value === binding?.sessionId);
     elements.push({
       tag: "select_static",
       width: "fill",
       placeholder: plain(`会话：${currentName.slice(0, 18)}`),
-      ...(binding && sessionOptions.some((o) => o.value === binding.sessionId)
-        ? { initial_option: binding.sessionId }
-        : {}),
+      ...(binding?.sessionId && hasCurrentSession ? { initial_option: binding.sessionId } : {}),
       behaviors: [{ type: "callback", value: { a: "switch_session" } }],
-      options: sessionOptions.length > 0 ? sessionOptions : [{ text: plain("（无会话）"), value: "" }],
-    });
-
-    elements.push({
-      tag: "button",
-      text: plain("＋ 在此工作区新建会话"),
-      type: "default",
-      width: "fill",
-      behaviors: [{ type: "callback", value: { a: "new_session" } }],
-    });
-
-    // 重命名：一行（输入框 + 小号改名按钮）
-    elements.push({
-      tag: "form",
-      name: "rename_form",
-      elements: [
-        cols(
-          [
-            {
-              tag: "input",
-              name: "title",
-              width: "fill",
-              required: true,
-              max_length: 60,
-              placeholder: plain("新会话名称"),
-            },
-            {
-              tag: "button",
-              text: plain("改名"),
-              type: "primary",
-              size: "small",
-              width: "fill",
-              form_action_type: "submit",
-              name: "rename_submit_btn",
-              value: { a: "rename_session" },
-            },
-          ],
-          [3, 1],
-        ),
-      ],
+      options: sessionOptions,
     });
 
     // 模型 / 思考（模型下拉值直接用 m.model；思考档位按模型 support_efforts 精确列出）
