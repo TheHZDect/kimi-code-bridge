@@ -167,7 +167,7 @@ export class TextConsoleController implements ConsoleController {
     }
     const entries = await this.workspaceEntries(currentRoot);
     if (!arg) {
-      const lines = entries.slice(0, 20).map((e, i) => `${i + 1}. ${e.label}${samePath(e.root, currentRoot) ? " ✓" : ""}（${e.root}）`);
+      const lines = entries.slice(0, 20).map((e, i) => `${i + 1}）${e.label}${samePath(e.root, currentRoot) ? " ✓" : ""}（${e.root}）`);
       await this.chat.toChatText(
         msg,
         `【工作区列表】\n${lines.join("\n")}\n\n切换发：/工作区 序号；新建发：/工作区 新建`,
@@ -219,7 +219,7 @@ export class TextConsoleController implements ConsoleController {
         return;
       }
       const lines = here.slice(0, 20).map(
-        (s, i) => `${i + 1}. ${sessionName(s)} · #${s.id.slice(-4)}${s.id === binding?.sessionId ? " ✓" : ""}`,
+        (s, i) => `${i + 1}）${sessionName(s)} · #${s.id.slice(-4)}${s.id === binding?.sessionId ? " ✓" : ""}`,
       );
       await this.chat.toChatText(
         msg,
@@ -248,7 +248,7 @@ export class TextConsoleController implements ConsoleController {
     const { items: models } = await this.kap.listModels().catch(() => ({ items: [] as ModelInfo[] }));
     if (!arg) {
       const cur = await this.kap.getAgentState(binding.sessionId).catch(() => ({}) as AgentState);
-      const lines = models.slice(0, 20).map((m, i) => `${i + 1}. ${m.display_name || m.model}${m.model === cur.model ? " ✓" : ""}`);
+      const lines = models.slice(0, 20).map((m, i) => `${i + 1}）${m.display_name || m.model}${m.model === cur.model ? " ✓" : ""}`);
       await this.chat.toChatText(msg, `【模型列表】\n${lines.join("\n")}\n\n切换发：/模型 序号 或 /模型 名称`);
       return;
     }

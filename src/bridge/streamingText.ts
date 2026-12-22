@@ -105,7 +105,8 @@ export class StreamingText {
     }
     await this.chat.stopTyping?.(this.target).catch(() => undefined);
 
-    const body = this.text.trim() || this.displayText(false);
+    const emptyFallback = outcome === "cancelled" ? "（已停止）" : this.displayText(false);
+    const body = this.text.trim() || emptyFallback;
     const limit = this.chunkSize;
     const firstChunk = body.slice(0, limit);
     const rest = body.slice(limit);

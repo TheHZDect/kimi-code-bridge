@@ -1,6 +1,6 @@
 {
   "name": "kimi-code-bridge",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Kimi Code Bridge: connect Feishu / QQ bots to local Kimi Code Desktop sessions via KAP",
   "type": "module",
   "private": true,

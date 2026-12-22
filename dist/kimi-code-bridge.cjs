@@ -129488,7 +129488,8 @@ var StreamingText = class {
       this.reactionId = null;
     }
     await this.chat.stopTyping?.(this.target).catch(() => void 0);
-    const body = this.text.trim() || this.displayText(false);
+    const emptyFallback = outcome === "cancelled" ? "\uFF08\u5DF2\u505C\u6B62\uFF09" : this.displayText(false);
+    const body = this.text.trim() || emptyFallback;
     const limit = this.chunkSize;
     const firstChunk = body.slice(0, limit);
     const rest = body.slice(limit);
@@ -130084,7 +130085,8 @@ ${created.root}`);
     kapWs.on(`session:${sessionId}`, onEvent);
     kapWs.subscribe(sessionId);
     try {
-      const sub = await kap.submitPrompt(sessionId, entry.msg.messageId, content, "queue");
+      const promptId = `prompt-${crypto.randomUUID()}`;
+      const sub = await kap.submitPrompt(sessionId, promptId, content, "queue");
       let pendingSince = null;
       for (; ; ) {
         const w = await kap.wait(sessionId, 15e3);
@@ -130133,8 +130135,9 @@ ${created.root}`);
         }).catch(() => void 0);
       }
     } catch (err) {
-      await reply.finalize("failed", "").catch(() => void 0);
-      throw err;
+      const reason = err instanceof Error ? err.message : String(err);
+      await reply.finalize("failed", `\u6267\u884C\u51FA\u9519\uFF1A${reason}`).catch(() => void 0);
+      return;
     } finally {
       kapWs.unsubscribe(sessionId);
       kapWs.off(`session:${sessionId}`, onEvent);
@@ -131085,7 +131088,7 @@ var TextConsoleController = class {
     }
     const entries = await this.workspaceEntries(currentRoot);
     if (!arg) {
-      const lines = entries.slice(0, 20).map((e, i) => `${i + 1}. ${e.label}${samePath(e.root, currentRoot) ? " \u2713" : ""}\uFF08${e.root}\uFF09`);
+      const lines = entries.slice(0, 20).map((e, i) => `${i + 1}\uFF09${e.label}${samePath(e.root, currentRoot) ? " \u2713" : ""}\uFF08${e.root}\uFF09`);
       await this.chat.toChatText(
         msg,
         `\u3010\u5DE5\u4F5C\u533A\u5217\u8868\u3011
@@ -131130,7 +131133,7 @@ ${lines.join("\n")}
         return;
       }
       const lines = here.slice(0, 20).map(
-        (s, i) => `${i + 1}. ${sessionName2(s)} \xB7 #${s.id.slice(-4)}${s.id === binding?.sessionId ? " \u2713" : ""}`
+        (s, i) => `${i + 1}\uFF09${sessionName2(s)} \xB7 #${s.id.slice(-4)}${s.id === binding?.sessionId ? " \u2713" : ""}`
       );
       await this.chat.toChatText(
         msg,
@@ -131161,7 +131164,7 @@ ${lines.join("\n")}
     const { items: models } = await this.kap.listModels().catch(() => ({ items: [] }));
     if (!arg) {
       const cur2 = await this.kap.getAgentState(binding.sessionId).catch(() => ({}));
-      const lines = models.slice(0, 20).map((m, i) => `${i + 1}. ${m.display_name || m.model}${m.model === cur2.model ? " \u2713" : ""}`);
+      const lines = models.slice(0, 20).map((m, i) => `${i + 1}\uFF09${m.display_name || m.model}${m.model === cur2.model ? " \u2713" : ""}`);
       await this.chat.toChatText(msg, `\u3010\u6A21\u578B\u5217\u8868\u3011
 ${lines.join("\n")}
 
@@ -131438,7 +131441,7 @@ var TextApprovalController = class {
     (it.request.questions ?? []).forEach((q, qi) => {
       lines.push(`${qi + 1}. ${q.text ?? q.id}`);
       (q.options ?? []).slice(0, 8).forEach((o, oi) => {
-        lines.push(`   ${oi + 1}) ${o.label || o.id}${o.description ? `\uFF08${o.description}\uFF09` : ""}`);
+        lines.push(`   ${oi + 1}\uFF09${o.label || o.id}${o.description ? `\uFF08${o.description}\uFF09` : ""}`);
       });
     });
     lines.push("", "\u56DE\u590D\u9009\u9879\u7F16\u53F7\uFF08\u5982 1\uFF09\u6216\u76F4\u63A5\u8F93\u5165\u6587\u5B57\u7B54\u6848\uFF1B\u591A\u4E2A\u95EE\u9898\u8BF7\u6309\u987A\u5E8F\u6362\u884C\u56DE\u7B54\u3002");
@@ -131516,7 +131519,7 @@ function resolveAnswer(options, input) {
 // package.json
 var package_default = {
   name: "kimi-code-bridge",
-  version: "0.3.1",
+  version: "0.3.2",
   description: "Kimi Code Bridge: connect Feishu / QQ bots to local Kimi Code Desktop sessions via KAP",
   type: "module",
   private: true,

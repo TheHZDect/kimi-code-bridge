@@ -445,7 +445,8 @@ export class Router {
     kapWs.subscribe(sessionId);
 
     try {
-      const sub = await kap.submitPrompt(sessionId, entry.msg.messageId, content, "queue");
+      const promptId = `prompt-${crypto.randomUUID()}`;
+      const sub = await kap.submitPrompt(sessionId, promptId, content, "queue");
 
       let pendingSince: number | null = null;
       for (;;) {
@@ -513,8 +514,10 @@ export class Router {
           .catch(() => undefined);
       }
     } catch (err) {
-      await reply.finalize("failed", "").catch(() => undefined);
-      throw err;
+      const reason = err instanceof Error ? err.message : String(err);
+      // 直接在同一回复气泡里写出错误原因并结束，避免产生“无文本输出”幽灵气泡和第二条重复报错消息
+      await reply.finalize("failed", `执行出错：${reason}`).catch(() => undefined);
+      return;
     } finally {
       kapWs.unsubscribe(sessionId);
       kapWs.off(`session:${sessionId}`, onEvent);

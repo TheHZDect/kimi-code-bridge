@@ -68,7 +68,7 @@ export class TextApprovalController implements ApprovalController {
     (it.request.questions ?? []).forEach((q, qi) => {
       lines.push(`${qi + 1}. ${q.text ?? q.id}`);
       (q.options ?? []).slice(0, 8).forEach((o, oi) => {
-        lines.push(`   ${oi + 1}) ${o.label || o.id}${o.description ? `（${o.description}）` : ""}`);
+        lines.push(`   ${oi + 1}）${o.label || o.id}${o.description ? `（${o.description}）` : ""}`);
       });
     });
     lines.push("", "回复选项编号（如 1）或直接输入文字答案；多个问题请按顺序换行回答。");
