@@ -58,12 +58,6 @@ const PERM_LABEL: Record<string, string> = {
  * 工作区/会话/模型列表编号实时生成，指令如「/工作区 2」「/模型 1」「/权限 auto」直接生效。
  */
 export class TextConsoleController implements ConsoleController {
-  /** 平台扩展钩子（如 QQ 原生指令面板动态同步） */
-  hooks?: {
-    onListShown?: (kind: "session" | "model" | "ws", msg: InboundMessage, items: Array<{ id: string; label: string }>) => Promise<void>;
-    onCustomText?: (msg: InboundMessage, text: string) => Promise<boolean>;
-  };
-
   private readonly pending = new Map<string, PendingInput>();
   private readonly pendingChoices = new Map<string, PendingChoice>();
 
@@ -148,7 +142,6 @@ export class TextConsoleController implements ConsoleController {
         await this.handlePerms(msg, key, arg);
         return true;
       default:
-        if (this.hooks?.onCustomText) return this.hooks.onCustomText(msg, text);
         return false;
     }
   }
@@ -185,15 +178,8 @@ export class TextConsoleController implements ConsoleController {
       const shown = entries.slice(0, 20);
       const lines = shown.map((e, i) => `${i + 1}）${e.label}${samePath(e.root, currentRoot) ? " ✓" : ""}（${e.root}）`);
       this.setChoice(key, "ws", shown.map((e) => e.root), msg.senderOpenId);
-      await this.chat.toChatText(
-        msg,
-        `【工作区列表】\n${lines.join("\n")}\n\n直接回复序号数字（如 2）即可切换；5 分钟内有效。`,
-      );
-      if (this.hooks?.onListShown) {
-        await this.hooks.onListShown("ws", msg, shown.map((e) => ({ id: e.root, label: e.label }))).catch((err) =>
-          console.warn("[console] 同步原生指令面板失败：", err instanceof Error ? err.message : err),
-        );
-      }
+      const tip = msg.chatType === "group" ? "在群里请 @ 机器人后直接回复序号数字（如 2）即可切换，5 分钟内有效。" : "直接回复序号数字（如 2）即可切换，5 分钟内有效。";
+      await this.chat.toChatText(msg, `【工作区列表】\n${lines.join("\n")}\n\n${tip}`);
       return;
     }
     this.pendingChoices.delete(key);
@@ -246,15 +232,8 @@ export class TextConsoleController implements ConsoleController {
         (s, i) => `${i + 1}）${sessionName(s)} · #${s.id.slice(-4)}${s.id === binding?.sessionId ? " ✓" : ""}`,
       );
       this.setChoice(key, "session", shown.map((s) => s.id), msg.senderOpenId);
-      await this.chat.toChatText(
-        msg,
-        `【会话列表】（${shortName(wsRoot)}）\n${lines.join("\n")}\n\n直接回复序号数字（如 2）即可切换会话；也可重新点开「/」面板点按钮直接切，5 分钟内有效。`,
-      );
-      if (this.hooks?.onListShown) {
-        await this.hooks.onListShown("session", msg, shown.map((s) => ({ id: s.id, label: sessionName(s) }))).catch((err) =>
-          console.warn("[console] 同步原生指令面板失败：", err instanceof Error ? err.message : err),
-        );
-      }
+      const tip = msg.chatType === "group" ? "在群里请 @ 机器人后直接回复序号数字（如 2）即可切换，5 分钟内有效。" : "直接回复序号数字（如 2）即可切换会话，5 分钟内有效。";
+      await this.chat.toChatText(msg, `【会话列表】（${shortName(wsRoot)}）\n${lines.join("\n")}\n\n${tip}`);
       return;
     }
     this.pendingChoices.delete(key);
@@ -282,12 +261,8 @@ export class TextConsoleController implements ConsoleController {
       const shown = models.slice(0, 20);
       const lines = shown.map((m, i) => `${i + 1}）${m.display_name || m.model}${m.model === cur.model ? " ✓" : ""}`);
       this.setChoice(key, "model", shown.map((m) => m.model), msg.senderOpenId);
-      await this.chat.toChatText(msg, `【模型列表】\n${lines.join("\n")}\n\n直接回复序号数字（如 2）即可切换模型；也可重新点开「/」面板点按钮直接切，5 分钟内有效。`);
-      if (this.hooks?.onListShown) {
-        await this.hooks.onListShown("model", msg, shown.map((m) => ({ id: m.model, label: m.display_name || m.model }))).catch((err) =>
-          console.warn("[console] 同步原生指令面板失败：", err instanceof Error ? err.message : err),
-        );
-      }
+      const tip = msg.chatType === "group" ? "在群里请 @ 机器人后直接回复序号数字（如 2）即可切换模型，5 分钟内有效。" : "直接回复序号数字（如 2）即可切换模型，5 分钟内有效。";
+      await this.chat.toChatText(msg, `【模型列表】\n${lines.join("\n")}\n\n${tip}`);
       return;
     }
     this.pendingChoices.delete(key);
@@ -543,7 +518,6 @@ export class TextConsoleController implements ConsoleController {
   }
 
   async tryHandleInputReply(msg: InboundMessage, text: string): Promise<boolean> {
-    if (this.hooks?.onCustomText && (await this.hooks.onCustomText(msg, text))) return true;
     const key = SessionMap.conversationKey(msg);
     if (await this.tryHandleChoiceReply(msg, key, text.trim())) return true;
     const p = this.pending.get(key);

@@ -92,11 +92,6 @@ export interface ConsoleController {
   handleAction(action: CardAction): Promise<void>;
   /** 额外斜杠指令（如 QQ 文本控制台的 /工作区、/会话、/模型 等） */
   quickCommand?(msg: InboundMessage, text: string): Promise<boolean>;
-  /** 可选平台扩展钩子（如 QQ 原生指令面板同步） */
-  hooks?: {
-    onListShown?: (kind: "session" | "model" | "ws", msg: InboundMessage, items: Array<{ id: string; label: string }>) => Promise<void>;
-    onCustomText?: (msg: InboundMessage, text: string) => Promise<boolean>;
-  };
 }
 
 /** 审批与提问抽象 */

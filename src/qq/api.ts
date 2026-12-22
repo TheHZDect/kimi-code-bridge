@@ -547,27 +547,6 @@ export class QQApi implements ChatApi {
     });
   }
 
-  async listPanels(scope: "c2c" | "group"): Promise<Array<Record<string, any>>> {
-    const data = await this.request<{ records?: Array<Record<string, any>> }>("GET", `/v2/panels?scope=${scope}&limit=50`);
-    return Array.isArray(data.records) ? data.records : [];
-  }
-
-  async updatePanel(panelId: string, items: Array<Record<string, unknown>>, remark?: string): Promise<unknown> {
-    return this.request("PUT", `/v2/panels/${encodeURIComponent(panelId)}`, {
-      panel: { items, ...(remark ? { remark } : {}) },
-    });
-  }
-
-  async createPanel(scope: "c2c" | "group", items: Array<Record<string, unknown>>, remark?: string): Promise<string> {
-    const data = await this.request<{ panel_id?: string }>("POST", "/v2/panels", {
-      scope,
-      target_type: "all",
-      panel: { items, ...(remark ? { remark } : {}) },
-    });
-    if (!data.panel_id) throw new Error("创建指令面板未返回 panel_id");
-    return data.panel_id;
-  }
-
   stop(): void {
     for (const timer of this.typingTimers.values()) clearInterval(timer);
     this.typingTimers.clear();

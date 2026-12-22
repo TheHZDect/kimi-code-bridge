@@ -1,6 +1,6 @@
 {
   "name": "kimi-code-bridge",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Connect Feishu and QQ bots to your local Kimi Code Desktop sessions",
   "license": "MIT",
   "author": "TheHZDect",
