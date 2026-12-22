@@ -34,7 +34,8 @@
       "im:message.reactions:write_only",
       "im:message:update",
       "im:message:recall",
-      "cardkit:card:write"
+      "cardkit:card:write",
+      "application:bot.basic_info:read"
     ]
   }
 }
@@ -159,6 +160,7 @@ Kimi 遇到需要审批的工具或反问提问时自动弹出审批/选项卡�
   - `logs/bridge.out.log` / `logs/bridge.err.log`：守护进程日志（UTF-8）；
   - `logs/hook.log`：hook 触发与拉起记录。
 - **Kimi 桌面版重启**：KAP 换端口时，桥接请求遇到连接失败会自动重新探测新端口，一般无需手动重启桥接。
+- **改飞书后台配置后需重启长连接**：飞书长连接在握手时绑定事件路由。新增/修改事件订阅或回调（并发布版本）后，如果守护进程的长连接早已建立，可能收不到新事件——执行一次 `POST http://127.0.0.1:17891/shutdown` 停止守护进程，下一次心跳 hook 会自动拉起新连接（或直接告诉 Kimi“重启 kimi-code-bridge”）。
 
 ## Windows 编码说明
 

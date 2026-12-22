@@ -63,7 +63,8 @@ kimi-code-bridge 是一个随 Kimi Code 会话自动拉起/回收的后台桥接
       "im:message.reactions:write_only",
       "im:message:update",
       "im:message:recall",
-      "cardkit:card:write"
+      "cardkit:card:write",
+      "application:bot.basic_info:read"
     ]
   }
 }
@@ -75,3 +76,4 @@ kimi-code-bridge 是一个随 Kimi Code 会话自动拉起/回收的后台桥接
 - 健康检查：访问 `GET http://127.0.0.1:<port>/health`（默认 17891）应返回 `{"ok":true,"pid":...}`。
 - 生命周期：插件在 `SessionStart` 和 `SessionHeartbeat`（每 60 秒）调用 `hooks/ensure.mjs` 保持守护进程在线；若超过 5 分钟没有任何心跳且没有在跑的任务，守护进程会自动退出（例如 Kimi Code 已关闭）。
 - 重启桥接前注意：正在流式回复中途重启会丢掉当轮回复推送，优先让用户在会话空闲时重启。
+- **飞书后台改了事件/回调后收不到消息**：长连接只在握手时绑定事件路由，飞书后台新增/修改事件或回调并发布后，必须重启桥接守护进程重连长连接才能收到新事件。
