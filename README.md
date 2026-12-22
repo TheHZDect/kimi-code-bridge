@@ -1,0 +1,168 @@
+# Kimi Code Bridge
+
+把本机正在运行的 **Kimi Code 会话** 接入聊天软件（当前支持 **飞书**），已包装为 **Kimi Code 官方插件** 格式。
+
+核心特点：
+- **接管桌面版原生会话**：直接连本机 Kimi Code 本地 KAP 服务（REST + WebSocket），飞书里看到和切换的就是桌面版里的同一批会话；改标题、改模型实时互通。
+- **随 Kimi 自动启停**：通过插件官方 `hooks`（`SessionStart` + `SessionHeartbeat`）拉起守护进程；超过 5 分钟没有任何会话心跳且无任务运行时自动退出，不留孤儿进程。
+- **单例保护**：守护进程绑定固定回环端口（默认 `127.0.0.1:17891`）作为互斥锁，多会话同时触发 hook 也只会运行一个实例，不会开多个飞书长连接抢消息。
+- **免 `npm install` 安装**：仓库已提交 `esbuild` 打好的单文件 `dist/kimi-code-bridge.cjs`（CommonJS，内联 `ws` 与飞书 SDK，脱离 `node_modules` 也能跑），安装插件即用。
+- **切会话不丢上下文**：会话绑定与历史记录持久化，随时切回旧会话（不像部分同类工具切走就回不来）。
+
+## 安装（给别人/群友用）
+
+### 前置要求
+1. **Kimi Code**（桌面版推荐；或 CLI Web 宿主）已安装、已登录 Kimi 账号，并保持运行。
+2. **Node.js ≥ 20 在系统 PATH 上**（开发环境在 Node 22 上验证）。
+   - 注意：如果你只用 Kimi Code 桌面版、电脑没装过 Node，请先到 https://nodejs.org 安装 LTS 版（插件 hook 通过 `node` 命令启动脚本）。
+3. 一个**飞书自建应用**的 `App ID` 和 `App Secret`。
+
+### 飞书后台配置（关键步骤）
+在 https://open.feishu.cn/app 创建企业自建应用：
+1. 「添加应用能力」开启 **机器人**。
+2. 「权限管理」开通所需权限（可用右上角 **批量导入** 直接粘贴）：
+
+```json
+{
+  "scopes": {
+    "tenant": [
+      "im:message",
+      "im:message:send_as_bot",
+      "im:message.p2p_msg:readonly",
+      "im:message.group_at_msg:readonly",
+      "im:resource",
+      "im:message.reactions:write_only",
+      "im:message:update",
+      "im:message:recall",
+      "cardkit:card:write"
+    ]
+  }
+}
+```
+
+3. 「事件与回调」：
+   - 订阅方式选择 **使用长连接接收事件**（无需公网 IP / 域名）；
+   - 添加事件 **`im.message.receive_v1`**；
+   - 「回调配置」添加回调 **`card.action.trigger`**。
+4. **创建新版本并发布**（每次改权限后都必须发布新版本才生效！）。
+5. 安全建议：「应用可用范围」只放你自己（或信任的人）。**能跟这个机器人说话的人就能让本机 Kimi 执行命令/改文件**，权限大小取决于会话权限模式。
+
+### 安装插件
+在 Kimi Code 对话框中直接运行下面两行命令即可安装并启用：
+
+```text
+/plugins install https://github.com/TheHZDect/kimi-code-bridge
+/plugins enable kimi-code-bridge
+```
+
+如果你已经把仓库克隆到了本地，也可以直接装本地目录：
+```text
+/plugins install <本地仓库目录的绝对路径>
+/plugins enable kimi-code-bridge
+```
+
+也可以在 `/plugins` 面板按 `Tab` 切到 `Custom`，按提示填入仓库地址安装。安装完成后插件位于 `~/.kimi-code/plugins/managed/kimi-code-bridge/`。
+
+### 首次填入飞书凭证
+把 `App ID` 和 `App Secret` 直接告诉 Kimi（例如：“帮我配置 kimi-code-bridge，App ID 是… App Secret 是…”），插件自带的 `kimi-code-bridge-setup` 技能会帮你写入并重启守护进程。
+
+也可以手动创建/编辑配置文件 **`~/.kimi-code/kimi-code-bridge/config.json`**（位于 `$KIMI_CODE_HOME/kimi-code-bridge/`，**不在插件目录里**，升级/重装插件不会覆盖）：
+
+```json
+{
+  "feishu": {
+    "appId": "cli_xxxxxxxxxxxxxxxx",
+    "appSecret": "你的AppSecret"
+  },
+  "bridge": {
+    "defaultWorkspace": "./workspace",
+    "permissionMode": "auto",
+    "replyStreaming": true,
+    "daemonPort": 17891
+  }
+}
+```
+
+- `defaultWorkspace`：飞书会话首次创建 Kimi 会话时的默认工作区（`./workspace` 表示相对配置目录下的 `workspace/` 文件夹，也可填项目绝对路径）。在控制台卡片切换工作区后按所选工作区走。
+- `permissionMode`：新会话默认权限模式——`manual`（始终询问）、`auto`（必要时询问）、`yolo`（完全自动）。
+
+填好后在任意新开会话中插件 `SessionStart` hook 会自动拉起桥接；当前已开的旧会话可发 `/reload` 或 `/new` 使插件规则完整生效。
+
+## 日常使用
+
+### 聊天体验
+- **平时聊天不用卡片**：回复用普通文本消息原地编辑（流式刷新），处理时在原消息挂 `Typing` 表情（小黄人敲电脑），结束撤掉。
+- **发送方式**：单聊里机器人直接发自己的消息（无引用灰条、无“N 条回复”折叠）；群聊里回复触发它的那条消息（标明对象并继承话题，话题之间会话隔离）。
+- **群聊触发**：群里必须 **@ 本机器人** 才会响应（@ 别人不会误触发）。
+
+### 控制台卡片
+发 **`/控制台`** 或 **`/卡片`** 弹出（自解释，无多余说明小字）：
+- 工作区下拉 + 当前工作区下的会话下拉（只显示该工作区的会话）+ 新建会话；
+- 一行式会话重命名（输入框 + 右侧小号“改名”按钮；手机端点输入框会走飞书原生输入页，这是平台固定行为）；也可直接发 `/改名 新名字`；
+- 模型选择、思考强度（按所选模型 `support_efforts` 精确列出，如 `low/high/max`）、权限模式（与 Kimi Code 一致：始终询问 / 必要时询问 / 完全自动）、停止任务。
+
+### 审批与提问
+Kimi 遇到需要审批的工具或反问提问时自动弹出审批/选项卡片；提问也可直接发文字回答。卡片在飞书端最长 14 天可更新，卡片句柄已持久化，桥接重启后仍可点击。
+
+### 命令
+| 命令 | 作用 |
+| --- | --- |
+| `/控制台` `/卡片` | 打开控制台卡片（`/帮助` 已精简去掉，不弹多余帮助） |
+| `/停止` | 中断当前任务（排队的继续跑） |
+| `/停止全部` | 中断当前任务并清空全部排队消息 |
+| `/队列` | 查看排队消息列表 |
+| `/插队 <内容>` | 用 KAP `steer` 立即插入正在执行的任务 |
+| `/改名 <名字>` | 直接修改当前会话名称 |
+| `/新会话` | 解绑当前会话，下一条消息开启全新会话（旧会话可在控制台切回） |
+| `/状态` | 查看当前绑定会话、状态与排队数 |
+
+## 媒体与语音收发
+
+- **发给 Kimi**：支持文字、图片、富文本（含截图）、普通文件（PDF/zip/代码等）、视频、语音。
+  - 图片作为原生图像附件送入模型；文件经 KAP 上传并落盘到会话附件目录供 `Read` 读取；模型支持 `video_in` 时视频作为视频块发送。
+- **Kimi 发回文件**：Kimi 在最终回复中写出**当前工作区内**文件路径时，自动把文件发回飞书（图片发图片消息、其余发文件消息）。
+  - 防刷屏规则：图片/文档/压缩包等媒体文件提到路径即发；代码/文本文件只有以 Markdown 链接 `[名字](路径)` 显式给出才发。
+  - 限制：仅限当前工作区目录内，每条回复最多 5 个，图片 ≤10MB、其他文件 ≤30MB。
+- **语音转文字**：默认 `auto` 先试飞书自带 ASR（需额外开通 `speech_to_text:speech` 权限且飞书非免费版租户），失败自动回退到 OpenAI 兼容 `/audio/transcriptions` 接口。配置 `bridge.speech`：
+
+```json
+"speech": {
+  "provider": "auto",
+  "baseUrl": "https://api.siliconflow.cn/v1",
+  "apiKey": "你的Key",
+  "model": "FunAudioLLM/SenseVoiceSmall",
+  "language": "zh"
+}
+```
+
+## 生命周期与日志
+
+- **自动拉起**：任何 Kimi 新会话开始（`SessionStart`）或每 60 秒存活心跳（`SessionHeartbeat`）时触发 `hooks/ensure.mjs`，未运行则后台拉起，已运行则刷新存活时间。
+- **自动退出**：连续 5 分钟无心跳且无正在处理的消息时自动退出；`POST http://127.0.0.1:17891/shutdown` 也可手动优雅停止（端口被占用时新进程自动退出码 0 退出）。
+- **日志位置**（均在 `~/.kimi-code/kimi-code-bridge/` 下）：
+  - `logs/bridge.out.log` / `logs/bridge.err.log`：守护进程日志（UTF-8）；
+  - `logs/hook.log`：hook 触发与拉起记录。
+- **Kimi 桌面版重启**：KAP 换端口时，桥接请求遇到连接失败会自动重新探测新端口，一般无需手动重启桥接。
+
+## Windows 编码说明
+
+- 所有源码与 JSON 配置均由 Node 显式按 UTF-8 读写，hook 脚本为纯 ASCII 且无外部依赖——**不需要开启 Windows“Beta：使用 Unicode UTF-8 提供全球语言支持”**，在默认 GBK（936）中文系统上也能正常运行。
+- 日志文件为 UTF-8 编码，用 VS Code 打开查看最稳妥（部分 Windows 记事本在 GBK 环境下直接打开 UTF-8 无 BOM 日志可能乱码）。
+
+## 开发与本地调试
+
+```bash
+npm install
+npm run typecheck     # TypeScript 类型检查
+npm run build         # 用 esbuild 生成 dist/kimi-code-bridge.cjs（提交前需重新 build）
+npm run sync-local    # 构建 + 通过官方 KAP /plugins 接口安装/更新本机托管副本 + 清理托管副本的 node_modules 与本地密钥 + 重启守护进程
+```
+
+说明：
+- **改了 `src/` 或 `hooks/` 或 `kimi.plugin.json` 后**：先 `npm run build`，再 `/plugins install <本地目录>`（或 `npm run sync-local`）刷新托管副本；官方安装的是托管副本，直接改源目录对已安装插件不生效。
+- **git 仓库包含 `dist/`**：请勿把 `dist/` 加进 `.gitignore`（官方从 GitHub 安装只下载源码 zip、不执行构建，依赖仓库内已打包的 `dist/kimi-code-bridge.cjs`）。
+- **手动独立运行（不走插件）**：`npm start` 前台运行，或双击 `scripts/start.cmd` / `scripts/stop.cmd`（后台隐藏运行，纯 ASCII 脚本、按项目绝对路径匹配进程；此模式下守护进程默认不启用 5 分钟无心跳自动退出）。**手动模式与插件模式不要同时跑**，同端口互斥锁会拦下第二个实例。
+
+## 后续扩展 QQ
+
+见 `docs/QQ_ADAPTER_NOTES.md`：已整理 QQ 官方机器人开放平台（`api.sgroup.qq.com`）网关协议、私聊/群 @ 意图、流式与富媒体接口、扫码绑定方案及参考实现位置。

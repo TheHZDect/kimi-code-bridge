@@ -1,0 +1,40 @@
+{
+  "name": "kimi-code-bridge",
+  "version": "0.1.0",
+  "description": "Connect chat apps (Feishu first) to your local Kimi Code Desktop sessions",
+  "license": "MIT",
+  "author": "TheHZDect",
+  "keywords": [
+    "feishu",
+    "im",
+    "bridge",
+    "remote",
+    "chatbot"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Kimi Code Bridge",
+    "shortDescription": "在飞书里直接聊本机 Kimi Code 会话",
+    "longDescription": "把聊天软件接入本机正在运行的 Kimi Code（当前支持飞书）。会话与桌面版实时同源，支持流式文本回复、控制台卡片（切工作区/会话/改名/模型/思考/权限）、审批卡片、忙时排队与插队、图片/文件/语音收发。\n\n随 Kimi 会话自动启动，无会话心跳超时自动退出。安装启用后，把 App ID 和 App Secret 告诉 Kimi（或直接填入 ~/.kimi-code/kimi-code-bridge/config.json）即可使用。",
+    "developerName": "TheHZDect",
+    "category": "PRODUCTIVITY",
+    "defaultLocale": "zh-CN",
+    "tryPrompts": [
+      "帮我配置 kimi-code-bridge 的飞书机器人 App ID 和 App Secret",
+      "kimi-code-bridge 现在运行正常吗？帮我看一下桥接日志"
+    ]
+  },
+  "hooks": [
+    {
+      "event": "SessionStart",
+      "command": "node ./hooks/ensure.mjs",
+      "timeout": 5
+    },
+    {
+      "event": "SessionHeartbeat",
+      "command": "node ./hooks/ensure.mjs",
+      "timeout": 5
+    }
+  ],
+  "homepage": "https://github.com/TheHZDect/kimi-code-bridge"
+}

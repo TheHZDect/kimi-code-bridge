@@ -1,0 +1,10 @@
+node_modules/
+*.log
+logs/
+data/config.json
+data/state.json
+data/queue.json
+data/console_handles.json
+data/workspace/
+_tmp/
+*.tsbuildinfo

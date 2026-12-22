@@ -1,0 +1,19 @@
+{
+  "feishu": {
+    "appId": "cli_xxxxxxxxxxxxxxxx",
+    "appSecret": "替换为你的AppSecret"
+  },
+  "bridge": {
+    "defaultWorkspace": "./workspace",
+    "permissionMode": "auto",
+    "replyStreaming": true,
+    "daemonPort": 17891,
+    "speech": {
+      "provider": "auto",
+      "baseUrl": "",
+      "apiKey": "",
+      "model": "",
+      "language": "zh"
+    }
+  }
+}

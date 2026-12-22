@@ -1,0 +1,28 @@
+{
+  "name": "kimi-code-bridge",
+  "version": "0.1.0",
+  "description": "Kimi Code Bridge: connect IM channels (Feishu first) to local Kimi Code Desktop sessions via KAP",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/kimi-code-bridge.cjs",
+    "sync-local": "npm run build && node scripts/sync-local.mjs"
+  },
+  "dependencies": {
+    "@larksuiteoapi/node-sdk": "^1.49.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.5.13",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

@@ -1,0 +1,77 @@
+---
+name: kimi-code-bridge-setup
+description: 配置、排查和维护 kimi-code-bridge 聊天桥接插件（当前支持飞书连接 Kimi Code 会话）。当用户提到配置飞书机器人、App ID / App Secret、kimi-code-bridge 连不上、查看桥接状态或日志、重启桥接时使用。
+---
+
+# Kimi Code Bridge 配置与维护
+
+kimi-code-bridge 是一个随 Kimi Code 会话自动拉起/回收的后台桥接进程：飞书长连接 → 本机 Kimi Code 本地 KAP 服务 → 飞书回复。
+
+## 关键路径
+
+- 数据与配置目录（不在插件目录下，升级插件不会覆盖）：
+  - 默认 `~/.kimi-code/kimi-code-bridge/`
+  - 若环境变量 `KIMI_BRIDGE_DATA_DIR` 或 `KIMI_CODE_HOME` 被设置，以它们为准（`$KIMI_CODE_HOME/kimi-code-bridge`）。
+- 配置文件：`<数据目录>/config.json`
+- 日志：
+  - `<数据目录>/logs/bridge.out.log`（桥接主日志）
+  - `<数据目录>/logs/bridge.err.log`（桥接错误日志）
+  - `<数据目录>/logs/hook.log`（插件 hook 拉起/心跳记录）
+- 插件安装位置：通常是 `$KIMI_CODE_HOME/plugins/managed/kimi-code-bridge/`（其中 `hooks/ensure.mjs` 和 `dist/kimi-code-bridge.cjs` 是运行入口）。
+
+## 首次配置飞书机器人
+
+1. 让用户提供飞书自建应用的 `App ID` 和 `App Secret`（在 https://open.feishu.cn/app 对应应用「凭证与基础信息」页）。
+2. 若 `<数据目录>/config.json` 不存在，参考插件目录或仓库里的 `data/config.example.json` 创建；已存在则**合并修改**，不要覆盖用户其他字段（尤其是原有的会话状态文件 `state.json` 不要动）。
+3. 最小配置结构：
+
+```json
+{
+  "feishu": { "appId": "cli_xxx", "appSecret": "用户提供的secret" },
+  "bridge": {
+    "defaultWorkspace": "./workspace",
+    "permissionMode": "auto",
+    "replyStreaming": true
+  }
+}
+```
+
+- `defaultWorkspace` 写 `./workspace`（相对数据目录解析）或用户指定的项目绝对路径。
+- `permissionMode` 三档对应：`manual`（始终询问）、`auto`（必要时询问）、`yolo`（完全自动）。新会话默认用 `auto`。
+4. 修改配置后重启桥接守护进程使配置生效：
+   - 先请求关闭旧进程（若正在运行）：用 Node 或 PowerShell 对 `http://127.0.0.1:<port>/shutdown` 发 `POST`（默认端口 `17891`，若 `config.json` 的 `bridge.daemonPort` 改过则用对应端口）。PowerShell 示例：
+     `Invoke-RestMethod -Method Post -Uri http://127.0.0.1:17891/shutdown -TimeoutSec 5`
+   - 等待 2 秒后，执行插件根目录下的拉起脚本（或直接 `node <插件根目录>/hooks/ensure.mjs`）重新拉起。
+5. 检查 `http://127.0.0.1:<port>/health` 返回 `{"ok":true}`，并查看 `bridge.out.log` 出现「`[feishu] 长连接已启动`」。
+
+## 确认飞书后台已正确配置（排错时核对）
+
+如果发消息没反应，按以下顺序核对飞书开放平台后台，**每改一次权限都要发布新版本**：
+1. 已添加「机器人」应用能力，并且用户是在跟**这个自建应用**对话（不是别的同名应用）。
+2. 「事件与回调」→ 订阅方式选择「使用长连接接收事件」，已订阅事件 `im.message.receive_v1`，回调已订阅 `card.action.trigger`。
+3. 「权限管理」已开通（可在后台「批量导入」粘贴 JSON）：
+
+```json
+{
+  "scopes": {
+    "tenant": [
+      "im:message",
+      "im:message:send_as_bot",
+      "im:message.p2p_msg:readonly",
+      "im:message.group_at_msg:readonly",
+      "im:resource",
+      "im:message.reactions:write_only",
+      "im:message:update",
+      "im:message:recall",
+      "cardkit:card:write"
+    ]
+  }
+}
+```
+4. 检查是否有**另一个桥接进程**也在用同一套 App ID 连接（例如旧的手动启动实例）。若 `bridge.out.log` 显示连接成功但消息时有时无，多半是有第二个实例在抢长连接消息。
+
+## 查看状态与日常排错
+
+- 健康检查：访问 `GET http://127.0.0.1:<port>/health`（默认 17891）应返回 `{"ok":true,"pid":...}`。
+- 生命周期：插件在 `SessionStart` 和 `SessionHeartbeat`（每 60 秒）调用 `hooks/ensure.mjs` 保持守护进程在线；若超过 5 分钟没有任何心跳且没有在跑的任务，守护进程会自动退出（例如 Kimi Code 已关闭）。
+- 重启桥接前注意：正在流式回复中途重启会丢掉当轮回复推送，优先让用户在会话空闲时重启。
