@@ -121,7 +121,10 @@ async function main(): Promise<void> {
     void router.handle(msg).catch((err) => console.error("[bridge] 处理消息失败", err));
   });
   channel.on("cardAction", (action) => {
-    console.log(`[feishu] 卡片回调 ${action.messageId} ${JSON.stringify(action.value)}`);
+    const detail: Record<string, unknown> = { value: action.value };
+    if (action.option) detail.option = action.option;
+    if (action.formValue && Object.keys(action.formValue).length > 0) detail.form = action.formValue;
+    console.log(`[feishu] 卡片回调 ${action.messageId} ${JSON.stringify(detail)}`);
     void router.handleCardAction(action);
   });
   channel.on("error", (err) => console.error("[feishu] 通道错误", err));

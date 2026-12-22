@@ -130243,7 +130243,10 @@ async function main() {
     void router.handle(msg).catch((err) => console.error("[bridge] \u5904\u7406\u6D88\u606F\u5931\u8D25", err));
   });
   channel.on("cardAction", (action) => {
-    console.log(`[feishu] \u5361\u7247\u56DE\u8C03 ${action.messageId} ${JSON.stringify(action.value)}`);
+    const detail = { value: action.value };
+    if (action.option) detail.option = action.option;
+    if (action.formValue && Object.keys(action.formValue).length > 0) detail.form = action.formValue;
+    console.log(`[feishu] \u5361\u7247\u56DE\u8C03 ${action.messageId} ${JSON.stringify(detail)}`);
     void router.handleCardAction(action);
   });
   channel.on("error", (err) => console.error("[feishu] \u901A\u9053\u9519\u8BEF", err));

@@ -35,7 +35,7 @@ kimi-code-bridge 是一个随 Kimi Code 会话自动拉起/回收的后台桥接
 }
 ```
 
-- `defaultWorkspace`（可选）：写用户指定的项目绝对路径（如 `D:/AI/workspace`）；不填时自动取桌面版最近使用的已有工作区，**不要写 `./workspace`**（那会相对数据目录建一个隐藏空目录并多出一个同名工作区）。
+- `bridge.defaultWorkspace`（可选，**必须放在 `bridge` 对象内，写配置根级会被静默忽略**）：写用户指定的已存在项目绝对路径（如 `D:/AI/workspace`）；不填时自动取桌面版最近使用的已有工作区，**不要写 `./workspace`**（那会相对数据目录建一个隐藏空目录并多出一个同名工作区）。
 - `permissionMode` 三档对应：`manual`（始终询问）、`auto`（必要时询问）、`yolo`（完全自动）。新会话默认用 `auto`。
 4. 修改配置后重启桥接守护进程使配置生效：
    - 先请求关闭旧进程（若正在运行）：用 Node 或 PowerShell 对 `http://127.0.0.1:<port>/shutdown` 发 `POST`（默认端口 `17891`，若 `config.json` 的 `bridge.daemonPort` 改过则用对应端口）。PowerShell 示例：
