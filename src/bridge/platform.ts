@@ -70,6 +70,8 @@ export interface ChatApi {
   asrRecognize?(buf: Buffer, format?: string): Promise<string>;
 
   /** 流式气泡（QQ 原生 stream_messages；飞书走普通占位消息 + editText） */
+  /** true 表示推迟到第一段真实文本到达时再开流（用于不支持修改已发前缀的平台，如 QQ） */
+  readonly lazyStream?: boolean;
   openStream?(target: ChatTarget, initialText: string): Promise<string | null>;
   finishStream?(messageId: string, finalText: string): Promise<boolean>;
   startTyping?(target: ChatTarget): Promise<void>;

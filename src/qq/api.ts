@@ -48,6 +48,7 @@ interface StreamState {
   lastRaw: string;
   nextIndex: number;
   closed: boolean;
+  broken?: boolean;
 }
 
 export function qqP2pChatId(openid: string): string {
@@ -73,6 +74,7 @@ export function qqTargetFromChatId(chatId: string, messageId = ""): ChatTarget {
  */
 export class QQApi implements ChatApi {
   readonly maxTextLength = 3500;
+  readonly lazyStream = true;
   private readonly apiBase: string;
   private readonly tokenUrl: string;
   private token: string | null = null;
@@ -173,7 +175,8 @@ export class QQApi implements ChatApi {
         return this.request<T>(method, path, body, retryAuth, netAttempt + 1);
       }
       const msg = data.message ?? data.msg ?? text.slice(0, 200);
-      throw new QqApiError(code || res.status, `QQ API ${method} ${path.split("/messages")[0]}/messages 失败 code=${code}: ${msg}`, res.status);
+      const safePath = path.replace(/\/(users|groups)\/[^/]+/, "/$1/**");
+      throw new QqApiError(code || res.status, `QQ API ${method} ${safePath} 失败 code=${code}: ${msg}`, res.status);
     }
     return data as T;
   }
@@ -294,9 +297,20 @@ export class QQApi implements ChatApi {
   async editText(messageId: string, text: string): Promise<void> {
     const state = this.streams.get(messageId);
     if (!state || state.closed) throw new Error("QQ 流式气泡已关闭或非流式消息");
+    if (state.broken) return;
     const clean = sanitizeQqMarkdown(text.slice(0, this.maxTextLength)).slice(0, 4600);
     if (clean === state.lastRaw) return;
-    await this.pushStreamFrame(state, STREAM_GENERATING, clean, false);
+    // QQ 规则：已下发内容前缀不可修改（40111001），只允许在已有前缀上累加扩展
+    if (!clean.startsWith(state.lastRaw)) {
+      state.broken = true;
+      return;
+    }
+    try {
+      await this.pushStreamFrame(state, STREAM_GENERATING, clean, true);
+    } catch (err) {
+      state.broken = true;
+      throw err;
+    }
   }
 
   async openStream(target: ChatTarget, initialText: string): Promise<string | null> {
@@ -401,13 +415,24 @@ export class QQApi implements ChatApi {
 
     const clean = sanitizeQqMarkdown(finalText.slice(0, this.maxTextLength)).slice(0, 4600);
     if (state.streamMsgId) {
-      try {
-        await this.pushStreamFrame(state, STREAM_DONE, clean + "​", false);
-        return true;
-      } catch (err) {
-        console.warn("[qq] 流式收尾失败，撤回未完成气泡改发普通消息：", err instanceof Error ? err.message : err);
-        await this.recallMessage(messageId).catch(() => undefined);
+      // 情况 1：最终文本能自然延伸已发前缀（正常流式场景）→ 直接发 DONE 原地收尾
+      if (!state.broken && clean.startsWith(state.lastRaw)) {
+        try {
+          await this.pushStreamFrame(state, STREAM_DONE, clean + "​", false);
+          return true;
+        } catch (err) {
+          console.warn("[qq] 流式 DONE 帧失败，尝试兜底补发：", err instanceof Error ? err.message : err);
+        }
       }
+      // 情况 2：前缀变化或流式中断 → 先合法关闭旧流、撤回半截气泡，再发完整普通消息
+      try {
+        if (!state.broken && state.lastRaw) {
+          await this.pushStreamFrame(state, STREAM_DONE, state.lastRaw + "​", false);
+        }
+      } catch {
+        // 关闭旧流失败也继续尝试撤回
+      }
+      await this.recallMessage(messageId).catch(() => undefined);
     }
     try {
       await this.sendPlain(state.target, clean);
@@ -417,7 +442,6 @@ export class QQApi implements ChatApi {
       return false;
     }
   }
-
   private async sendTypingPacket(target: ChatTarget): Promise<void> {
     const base = this.basePathFor(target.chatId, target.chatType);
     const a = this.anchors.get(target.chatId);

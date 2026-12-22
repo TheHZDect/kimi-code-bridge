@@ -14,6 +14,8 @@ export class StreamingText {
   private placeholderId: string | null = null;
   private reactionId: string | null = null;
   private streamMode = false;
+  private lazyStream = false;
+  private streamBroken = false;
   private timer: NodeJS.Timeout | null = null;
   private dirty = false;
   private disposed = false;
@@ -36,13 +38,21 @@ export class StreamingText {
     await this.chat.startTyping?.(this.target).catch(() => undefined);
     try {
       if (this.chat.openStream) {
-        this.placeholderId = await this.chat.openStream(this.target, "处理中…");
-        this.streamMode = this.placeholderId !== null;
+        this.streamMode = true;
+        this.lazyStream = !!this.chat.lazyStream;
+        if (!this.lazyStream) {
+          this.placeholderId = await this.chat.openStream(this.target, "处理中…");
+          if (!this.placeholderId) {
+            this.streamMode = false;
+            this.failedPermanently = true;
+          }
+        }
       } else {
         this.placeholderId = await this.chat.toChatText(this.target, "处理中…");
       }
     } catch (err) {
       console.warn("[reply] 创建占位消息失败，将改为结束时一次性发送", err);
+      this.streamMode = false;
       this.failedPermanently = true;
     }
   }
@@ -76,18 +86,31 @@ export class StreamingText {
   }
 
   private async flush(): Promise<void> {
-    if (!this.dirty || this.disposed || this.failedPermanently) return;
+    if (!this.dirty || this.disposed || this.failedPermanently || this.streamBroken) return;
+    // 懒开流模式：等第一段真实文本到达再创建流式消息，此前用原生 typing 状态提示即可
+    if (this.lazyStream && !this.placeholderId && !this.text) return;
     this.dirty = false;
-    if (!this.placeholderId) return;
     const content = this.displayText(true).slice(0, this.chunkSize);
     try {
-      await this.chat.editText(this.placeholderId, content);
+      if (!this.placeholderId && this.lazyStream && this.chat.openStream) {
+        const id = await this.chat.openStream(this.target, content);
+        if (!id) {
+          this.streamMode = false;
+          this.streamBroken = true;
+          await this.chat.stopTyping?.(this.target).catch(() => undefined);
+          return;
+        }
+        this.placeholderId = id;
+      } else if (this.placeholderId) {
+        await this.chat.editText(this.placeholderId, content);
+      }
       this.failures = 0;
     } catch (err) {
       this.failures += 1;
-      if (this.failures >= 3) {
+      if (this.failures >= 3 || this.lazyStream) {
+        this.streamBroken = true;
         this.failedPermanently = true;
-        console.warn("[reply] 流式更新连续失败，改为结束时一次性发送", err);
+        console.warn("[reply] 流式更新失败，停止后续帧改由结束时安全收尾", err instanceof Error ? err.message : err);
       }
     }
   }
@@ -112,6 +135,7 @@ export class StreamingText {
     const rest = body.slice(limit);
 
     if (this.streamMode && this.placeholderId && this.chat.finishStream) {
+      // 若流式途中已断，直接走 finishStream 的前缀兼容/兜底收尾
       const handled = await this.chat
         .finishStream(this.placeholderId, firstChunk)
         .catch(() => false);

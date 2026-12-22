@@ -128489,6 +128489,7 @@ var QQApi = class {
   appId;
   appSecret;
   maxTextLength = 3500;
+  lazyStream = true;
   apiBase;
   tokenUrl;
   token = null;
@@ -128563,7 +128564,8 @@ var QQApi = class {
         return this.request(method, path5, body, retryAuth, netAttempt + 1);
       }
       const msg = data.message ?? data.msg ?? text.slice(0, 200);
-      throw new QqApiError(code || res.status, `QQ API ${method} ${path5.split("/messages")[0]}/messages \u5931\u8D25 code=${code}: ${msg}`, res.status);
+      const safePath = path5.replace(/\/(users|groups)\/[^/]+/, "/$1/**");
+      throw new QqApiError(code || res.status, `QQ API ${method} ${safePath} \u5931\u8D25 code=${code}: ${msg}`, res.status);
     }
     return data;
   }
@@ -128664,9 +128666,19 @@ var QQApi = class {
   async editText(messageId, text) {
     const state = this.streams.get(messageId);
     if (!state || state.closed) throw new Error("QQ \u6D41\u5F0F\u6C14\u6CE1\u5DF2\u5173\u95ED\u6216\u975E\u6D41\u5F0F\u6D88\u606F");
+    if (state.broken) return;
     const clean = sanitizeQqMarkdown(text.slice(0, this.maxTextLength)).slice(0, 4600);
     if (clean === state.lastRaw) return;
-    await this.pushStreamFrame(state, STREAM_GENERATING, clean, false);
+    if (!clean.startsWith(state.lastRaw)) {
+      state.broken = true;
+      return;
+    }
+    try {
+      await this.pushStreamFrame(state, STREAM_GENERATING, clean, true);
+    } catch (err) {
+      state.broken = true;
+      throw err;
+    }
   }
   async openStream(target, initialText) {
     const anchor = this.reserveAnchor(target.chatId);
@@ -128762,13 +128774,21 @@ var QQApi = class {
     await this.stopTyping(state.target).catch(() => void 0);
     const clean = sanitizeQqMarkdown(finalText.slice(0, this.maxTextLength)).slice(0, 4600);
     if (state.streamMsgId) {
-      try {
-        await this.pushStreamFrame(state, STREAM_DONE, clean + "\u200B", false);
-        return true;
-      } catch (err) {
-        console.warn("[qq] \u6D41\u5F0F\u6536\u5C3E\u5931\u8D25\uFF0C\u64A4\u56DE\u672A\u5B8C\u6210\u6C14\u6CE1\u6539\u53D1\u666E\u901A\u6D88\u606F\uFF1A", err instanceof Error ? err.message : err);
-        await this.recallMessage(messageId).catch(() => void 0);
+      if (!state.broken && clean.startsWith(state.lastRaw)) {
+        try {
+          await this.pushStreamFrame(state, STREAM_DONE, clean + "\u200B", false);
+          return true;
+        } catch (err) {
+          console.warn("[qq] \u6D41\u5F0F DONE \u5E27\u5931\u8D25\uFF0C\u5C1D\u8BD5\u515C\u5E95\u8865\u53D1\uFF1A", err instanceof Error ? err.message : err);
+        }
       }
+      try {
+        if (!state.broken && state.lastRaw) {
+          await this.pushStreamFrame(state, STREAM_DONE, state.lastRaw + "\u200B", false);
+        }
+      } catch {
+      }
+      await this.recallMessage(messageId).catch(() => void 0);
     }
     try {
       await this.sendPlain(state.target, clean);
@@ -129411,6 +129431,8 @@ var StreamingText = class {
   placeholderId = null;
   reactionId = null;
   streamMode = false;
+  lazyStream = false;
+  streamBroken = false;
   timer = null;
   dirty = false;
   disposed = false;
@@ -129426,13 +129448,21 @@ var StreamingText = class {
     await this.chat.startTyping?.(this.target).catch(() => void 0);
     try {
       if (this.chat.openStream) {
-        this.placeholderId = await this.chat.openStream(this.target, "\u5904\u7406\u4E2D\u2026");
-        this.streamMode = this.placeholderId !== null;
+        this.streamMode = true;
+        this.lazyStream = !!this.chat.lazyStream;
+        if (!this.lazyStream) {
+          this.placeholderId = await this.chat.openStream(this.target, "\u5904\u7406\u4E2D\u2026");
+          if (!this.placeholderId) {
+            this.streamMode = false;
+            this.failedPermanently = true;
+          }
+        }
       } else {
         this.placeholderId = await this.chat.toChatText(this.target, "\u5904\u7406\u4E2D\u2026");
       }
     } catch (err) {
       console.warn("[reply] \u521B\u5EFA\u5360\u4F4D\u6D88\u606F\u5931\u8D25\uFF0C\u5C06\u6539\u4E3A\u7ED3\u675F\u65F6\u4E00\u6B21\u6027\u53D1\u9001", err);
+      this.streamMode = false;
       this.failedPermanently = true;
     }
   }
@@ -129461,18 +129491,30 @@ var StreamingText = class {
     }, 600);
   }
   async flush() {
-    if (!this.dirty || this.disposed || this.failedPermanently) return;
+    if (!this.dirty || this.disposed || this.failedPermanently || this.streamBroken) return;
+    if (this.lazyStream && !this.placeholderId && !this.text) return;
     this.dirty = false;
-    if (!this.placeholderId) return;
     const content = this.displayText(true).slice(0, this.chunkSize);
     try {
-      await this.chat.editText(this.placeholderId, content);
+      if (!this.placeholderId && this.lazyStream && this.chat.openStream) {
+        const id = await this.chat.openStream(this.target, content);
+        if (!id) {
+          this.streamMode = false;
+          this.streamBroken = true;
+          await this.chat.stopTyping?.(this.target).catch(() => void 0);
+          return;
+        }
+        this.placeholderId = id;
+      } else if (this.placeholderId) {
+        await this.chat.editText(this.placeholderId, content);
+      }
       this.failures = 0;
     } catch (err) {
       this.failures += 1;
-      if (this.failures >= 3) {
+      if (this.failures >= 3 || this.lazyStream) {
+        this.streamBroken = true;
         this.failedPermanently = true;
-        console.warn("[reply] \u6D41\u5F0F\u66F4\u65B0\u8FDE\u7EED\u5931\u8D25\uFF0C\u6539\u4E3A\u7ED3\u675F\u65F6\u4E00\u6B21\u6027\u53D1\u9001", err);
+        console.warn("[reply] \u6D41\u5F0F\u66F4\u65B0\u5931\u8D25\uFF0C\u505C\u6B62\u540E\u7EED\u5E27\u6539\u7531\u7ED3\u675F\u65F6\u5B89\u5168\u6536\u5C3E", err instanceof Error ? err.message : err);
       }
     }
   }
@@ -131519,7 +131561,7 @@ function resolveAnswer(options, input) {
 // package.json
 var package_default = {
   name: "kimi-code-bridge",
-  version: "0.3.2",
+  version: "0.3.3",
   description: "Kimi Code Bridge: connect Feishu / QQ bots to local Kimi Code Desktop sessions via KAP",
   type: "module",
   private: true,
