@@ -11,8 +11,9 @@ import { SessionMap } from "./bridge/sessionMap.js";
 import { Router } from "./bridge/router.js";
 import { ConsoleCardManager } from "./bridge/consoleCard.js";
 import { ApprovalCardManager } from "./bridge/approvalCard.js";
+import pkg from "../package.json" with { type: "json" };
 
-const VERSION = "0.1.0";
+const VERSION = pkg.version;
 
 function listenLocal(server: ReturnType<typeof createServer>, port: number): Promise<boolean> {
   return new Promise((resolve) => {
