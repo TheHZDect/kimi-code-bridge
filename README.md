@@ -48,14 +48,26 @@
 5. 安全建议：「应用可用范围」只放你自己（或信任的人）。**能跟这个机器人说话的人就能让本机 Kimi 执行命令/改文件**，权限大小取决于会话权限模式。
 
 ### 安装插件
-在 Kimi Code 对话框中直接运行下面两行命令即可安装并启用：
+
+**方式一：GitHub 地址在线安装**（适合能直接连通 GitHub 或已给 Kimi Code 配好代理的网络）。在 Kimi Code 对话框中运行：
 
 ```text
 /plugins install https://github.com/TheHZDect/kimi-code-bridge
 /plugins enable kimi-code-bridge
 ```
 
-如果你已经把仓库克隆到了本地，也可以直接装本地目录：
+> 网络提示：该方式由 Kimi Code 后台直接请求 `github.com` / `codeload.github.com` 下载源码 zip，**不走系统代理软件**。国内直连如果报 `aborted due to timeout`，请改用下面的方式二（本地安装离线可用、速度快）。
+
+**方式二：下载 ZIP 解压安装（国内直连最稳，推荐）**：
+1. 在本仓库 GitHub 页面点击 **`Code` → `Download ZIP`**，下载后解压到本地某个目录。
+2. 在 Kimi Code 对话框里运行下面两行（第一行替换为你解压出来的目录绝对路径，里面应有 `kimi.plugin.json`）：
+
+```text
+/plugins install <解压后的本地目录路径>
+/plugins enable kimi-code-bridge
+```
+
+如果你是用 `git clone` 拉取的仓库，同样直接把克隆目录路径传给 `/plugins install` 即可：
 ```text
 /plugins install <本地仓库目录的绝对路径>
 /plugins enable kimi-code-bridge
