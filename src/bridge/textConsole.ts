@@ -85,22 +85,23 @@ export class TextConsoleController implements ConsoleController {
     }
     const { items: models } = await this.kap.listModels().catch(() => ({ items: [] as ModelInfo[] }));
     const modelId = agent.model ?? binding?.model;
-    const modelLabel = models.find((m) => m.model === modelId)?.display_name ?? modelId ?? "默认";
-    const thinking = agent.thinking ?? binding?.thinking ?? "默认";
+    const modelLabel = models.find((m) => m.model === modelId)?.display_name ?? modelId;
+    const thinking = agent.thinking ?? binding?.thinking;
     const perm = agent.permission_mode ?? binding?.permissionMode ?? this.defaultPermissionMode;
+    const shortTitle = name.length > 12 ? `${name.slice(0, 12)}…` : name;
+    const wsShort = shortName(workspaceRoot);
 
-    const text = [
-      "【Kimi 控制台】",
-      `会话：${name} (${binding?.sessionId ? binding.sessionId.slice(-4) : "----"}) · ${activity} · ${shortName(workspaceRoot)}`,
-      `配置：${modelLabel} · ${thinking} · ${PERM_LABEL[perm] ?? perm}`,
-      "",
-      "发送指令操作（不带参数查看可选列表）：",
-      "/工作区 [序号|新建] — 切换工作区",
-      "/会话 [序号|新建 [名字]] — 切换/新建会话",
-      "/模型 [序号|名称] · /思考 [档位] · /权限 [1|2|3]",
-      "/改名 名字 · /新会话 · /停止 · /状态",
-    ].join("\n");
-    await this.chat.toChatText(msg, text);
+    const lines = ["【Kimi 控制台】"];
+    if (binding?.sessionId) {
+      lines.push(`会话：${shortTitle}（${binding.sessionId.slice(-4)}）`);
+      lines.push(`状态：${activity} · 工作区：${wsShort}`);
+      if (modelLabel) lines.push(`模型：${modelLabel}（${thinking || "默认"}）`);
+    } else {
+      lines.push("会话：未绑定（发句话自动建）");
+    }
+    lines.push(`权限：${PERM_LABEL[perm] ?? perm}`);
+    lines.push("", "常用指令（或点底部菜单）：", "/工作区 /会话 /模型", "/思考 /权限 /新会话 /停止");
+    await this.chat.toChatText(msg, lines.join("\n"));
   }
 
   async quickCommand(msg: InboundMessage, text: string): Promise<boolean> {

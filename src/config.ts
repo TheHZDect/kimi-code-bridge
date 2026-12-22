@@ -24,6 +24,8 @@ export interface QQConfig {
   apiBaseUrl?: string;
   /** 可选：允许使用机器人的 QQ openid 白名单；不填则自动绑定首位私聊用户为机主 */
   allowedUsers?: string[];
+  /** 可选：非机主的授权用户每天最多可发起的对话消息条数（默认 0=不限；机主与纯查询斜杠指令不受限） */
+  dailyQuota?: number;
 }
 
 export interface BridgeConfig {

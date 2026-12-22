@@ -128891,10 +128891,18 @@ var QQChannel = class extends import_node_events3.EventEmitter {
     this.setMaxListeners(50);
     this.on("error", () => void 0);
     this.allowedUsers = (opts.allowedUsers ?? []).map((s) => s.trim()).filter(Boolean);
+    this.dailyQuota = Math.max(0, Math.floor(Number(opts.dailyQuota) || 0));
     if (opts.ownerFile && (0, import_node_fs3.existsSync)(opts.ownerFile)) {
       try {
         const j = JSON.parse((0, import_node_fs3.readFileSync)(opts.ownerFile, "utf8"));
         if (typeof j.ownerOpenId === "string" && j.ownerOpenId) this.ownerOpenId = j.ownerOpenId;
+      } catch {
+      }
+    }
+    if (opts.quotaFile && (0, import_node_fs3.existsSync)(opts.quotaFile)) {
+      try {
+        const q = JSON.parse((0, import_node_fs3.readFileSync)(opts.quotaFile, "utf8"));
+        if (q.date && q.counts && typeof q.counts === "object") this.quotaState = { date: q.date, counts: q.counts };
       } catch {
       }
     }
@@ -128914,6 +128922,33 @@ var QQChannel = class extends import_node_events3.EventEmitter {
   seenIds = /* @__PURE__ */ new Set();
   seenOrder = [];
   rejectNoticeAt = /* @__PURE__ */ new Map();
+  dailyQuota;
+  quotaState = { date: "", counts: {} };
+  localDay() {
+    const d = /* @__PURE__ */ new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+  /** 返回 null 表示放行（并已计数）；返回字符串表示超额时的提示文案 */
+  checkDailyQuota(openid) {
+    if (this.dailyQuota <= 0 || openid === this.ownerOpenId) return null;
+    const today = this.localDay();
+    if (this.quotaState.date !== today) this.quotaState = { date: today, counts: {} };
+    const used = this.quotaState.counts[openid] ?? 0;
+    if (used >= this.dailyQuota) {
+      return `\u4F60\u4ECA\u65E5\u7684\u4F7F\u7528\u6B21\u6570\u5DF2\u8FBE\u4E0A\u9650\uFF08\u6BCF\u5929 ${this.dailyQuota} \u6761\uFF0C\u6B21\u65E5\u96F6\u70B9\u91CD\u7F6E\uFF09\u3002\u673A\u4E3B\u53EF\u5728\u914D\u7F6E qq.dailyQuota \u4E2D\u8C03\u6574\u989D\u5EA6\u3002`;
+    }
+    this.quotaState.counts[openid] = used + 1;
+    if (this.opts.quotaFile) {
+      try {
+        const tmp = `${this.opts.quotaFile}.tmp`;
+        (0, import_node_fs3.writeFileSync)(tmp, JSON.stringify(this.quotaState, null, 2), "utf8");
+        (0, import_node_fs3.renameSync)(tmp, this.opts.quotaFile);
+      } catch {
+      }
+    }
+    return null;
+  }
   start() {
     this.stopped = false;
     void this.connect();
@@ -129115,6 +129150,13 @@ var QQChannel = class extends import_node_events3.EventEmitter {
     text = text.trim();
     if (!text && attachments.length === 0) return;
     this.api.noteInboundAnchor(chatId, msgId, eventId);
+    if (!text.startsWith("/")) {
+      const quotaMsg = this.checkDailyQuota(senderOpenId);
+      if (quotaMsg) {
+        void this.api.toChatText({ chatId, messageId: msgId, chatType: isGroup ? "group" : "p2p" }, quotaMsg).catch(() => void 0);
+        return;
+      }
+    }
     const msg = {
       platform: "qq",
       messageId: msgId,
@@ -130966,21 +131008,22 @@ var TextConsoleController = class {
     }
     const { items: models } = await this.kap.listModels().catch(() => ({ items: [] }));
     const modelId = agent.model ?? binding?.model;
-    const modelLabel = models.find((m) => m.model === modelId)?.display_name ?? modelId ?? "\u9ED8\u8BA4";
-    const thinking = agent.thinking ?? binding?.thinking ?? "\u9ED8\u8BA4";
+    const modelLabel = models.find((m) => m.model === modelId)?.display_name ?? modelId;
+    const thinking = agent.thinking ?? binding?.thinking;
     const perm = agent.permission_mode ?? binding?.permissionMode ?? this.defaultPermissionMode;
-    const text = [
-      "\u3010Kimi \u63A7\u5236\u53F0\u3011",
-      `\u4F1A\u8BDD\uFF1A${name} (${binding?.sessionId ? binding.sessionId.slice(-4) : "----"}) \xB7 ${activity} \xB7 ${shortName2(workspaceRoot)}`,
-      `\u914D\u7F6E\uFF1A${modelLabel} \xB7 ${thinking} \xB7 ${PERM_LABEL[perm] ?? perm}`,
-      "",
-      "\u53D1\u9001\u6307\u4EE4\u64CD\u4F5C\uFF08\u4E0D\u5E26\u53C2\u6570\u67E5\u770B\u53EF\u9009\u5217\u8868\uFF09\uFF1A",
-      "/\u5DE5\u4F5C\u533A [\u5E8F\u53F7|\u65B0\u5EFA] \u2014 \u5207\u6362\u5DE5\u4F5C\u533A",
-      "/\u4F1A\u8BDD [\u5E8F\u53F7|\u65B0\u5EFA [\u540D\u5B57]] \u2014 \u5207\u6362/\u65B0\u5EFA\u4F1A\u8BDD",
-      "/\u6A21\u578B [\u5E8F\u53F7|\u540D\u79F0] \xB7 /\u601D\u8003 [\u6863\u4F4D] \xB7 /\u6743\u9650 [1|2|3]",
-      "/\u6539\u540D \u540D\u5B57 \xB7 /\u65B0\u4F1A\u8BDD \xB7 /\u505C\u6B62 \xB7 /\u72B6\u6001"
-    ].join("\n");
-    await this.chat.toChatText(msg, text);
+    const shortTitle = name.length > 12 ? `${name.slice(0, 12)}\u2026` : name;
+    const wsShort = shortName2(workspaceRoot);
+    const lines = ["\u3010Kimi \u63A7\u5236\u53F0\u3011"];
+    if (binding?.sessionId) {
+      lines.push(`\u4F1A\u8BDD\uFF1A${shortTitle}\uFF08${binding.sessionId.slice(-4)}\uFF09`);
+      lines.push(`\u72B6\u6001\uFF1A${activity} \xB7 \u5DE5\u4F5C\u533A\uFF1A${wsShort}`);
+      if (modelLabel) lines.push(`\u6A21\u578B\uFF1A${modelLabel}\uFF08${thinking || "\u9ED8\u8BA4"}\uFF09`);
+    } else {
+      lines.push("\u4F1A\u8BDD\uFF1A\u672A\u7ED1\u5B9A\uFF08\u53D1\u53E5\u8BDD\u81EA\u52A8\u5EFA\uFF09");
+    }
+    lines.push(`\u6743\u9650\uFF1A${PERM_LABEL[perm] ?? perm}`);
+    lines.push("", "\u5E38\u7528\u6307\u4EE4\uFF08\u6216\u70B9\u5E95\u90E8\u83DC\u5355\uFF09\uFF1A", "/\u5DE5\u4F5C\u533A /\u4F1A\u8BDD /\u6A21\u578B", "/\u601D\u8003 /\u6743\u9650 /\u65B0\u4F1A\u8BDD /\u505C\u6B62");
+    await this.chat.toChatText(msg, lines.join("\n"));
   }
   async quickCommand(msg, text) {
     const key = SessionMap.conversationKey(msg);
@@ -131473,7 +131516,7 @@ function resolveAnswer(options, input) {
 // package.json
 var package_default = {
   name: "kimi-code-bridge",
-  version: "0.3.0",
+  version: "0.3.1",
   description: "Kimi Code Bridge: connect Feishu / QQ bots to local Kimi Code Desktop sessions via KAP",
   type: "module",
   private: true,
@@ -131653,7 +131696,9 @@ async function main() {
     activeRouters.push(router);
     const channel = new QQChannel(qqApi, {
       allowedUsers: config.qq.allowedUsers,
-      ownerFile: (0, import_node_path8.join)(dataDir, "qq_owner.json")
+      ownerFile: (0, import_node_path8.join)(dataDir, "qq_owner.json"),
+      dailyQuota: config.qq.dailyQuota,
+      quotaFile: (0, import_node_path8.join)(dataDir, "qq_quota.json")
     });
     channel.on("message", (msg) => {
       void router.handle(msg).catch((err) => console.error("[bridge] \u5904\u7406 QQ \u6D88\u606F\u5931\u8D25", err));

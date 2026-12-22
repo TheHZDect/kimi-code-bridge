@@ -185,6 +185,8 @@ async function main(): Promise<void> {
     const channel = new QQChannel(qqApi, {
       allowedUsers: config.qq.allowedUsers,
       ownerFile: join(dataDir, "qq_owner.json"),
+      dailyQuota: config.qq.dailyQuota,
+      quotaFile: join(dataDir, "qq_quota.json"),
     });
     channel.on("message", (msg) => {
       void router.handle(msg).catch((err) => console.error("[bridge] 处理 QQ 消息失败", err));

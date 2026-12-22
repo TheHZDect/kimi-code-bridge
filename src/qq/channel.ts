@@ -20,6 +20,10 @@ export interface QQChannelOptions {
   allowedUsers?: string[];
   /** 自动绑定首位私聊机主的 openid 持久化文件路径 */
   ownerFile?: string;
+  /** 非机主授权用户每日对话条数上限（0=不限） */
+  dailyQuota?: number;
+  /** 每日计数持久化文件路径 */
+  quotaFile?: string;
 }
 
 export class QQChannel extends EventEmitter {
@@ -36,6 +40,8 @@ export class QQChannel extends EventEmitter {
   private readonly seenIds = new Set<string>();
   private readonly seenOrder: string[] = [];
   private readonly rejectNoticeAt = new Map<string, number>();
+  private readonly dailyQuota: number;
+  private quotaState: { date: string; counts: Record<string, number> } = { date: "", counts: {} };
 
   constructor(
     private readonly api: QQApi,
@@ -46,6 +52,7 @@ export class QQChannel extends EventEmitter {
     // 防止 EventEmitter 在无监听者时因 error 事件直接抛崩进程
     this.on("error", () => undefined);
     this.allowedUsers = (opts.allowedUsers ?? []).map((s) => s.trim()).filter(Boolean);
+    this.dailyQuota = Math.max(0, Math.floor(Number(opts.dailyQuota) || 0));
     if (opts.ownerFile && existsSync(opts.ownerFile)) {
       try {
         const j = JSON.parse(readFileSync(opts.ownerFile, "utf8")) as { ownerOpenId?: string };
@@ -54,6 +61,42 @@ export class QQChannel extends EventEmitter {
         // 文件损坏忽略，后续首位用户重新绑定
       }
     }
+    if (opts.quotaFile && existsSync(opts.quotaFile)) {
+      try {
+        const q = JSON.parse(readFileSync(opts.quotaFile, "utf8")) as { date?: string; counts?: Record<string, number> };
+        if (q.date && q.counts && typeof q.counts === "object") this.quotaState = { date: q.date, counts: q.counts };
+      } catch {
+        // 忽略损坏计数文件
+      }
+    }
+  }
+
+  private localDay(): string {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  /** 返回 null 表示放行（并已计数）；返回字符串表示超额时的提示文案 */
+  private checkDailyQuota(openid: string): string | null {
+    if (this.dailyQuota <= 0 || openid === this.ownerOpenId) return null;
+    const today = this.localDay();
+    if (this.quotaState.date !== today) this.quotaState = { date: today, counts: {} };
+    const used = this.quotaState.counts[openid] ?? 0;
+    if (used >= this.dailyQuota) {
+      return `你今日的使用次数已达上限（每天 ${this.dailyQuota} 条，次日零点重置）。机主可在配置 qq.dailyQuota 中调整额度。`;
+    }
+    this.quotaState.counts[openid] = used + 1;
+    if (this.opts.quotaFile) {
+      try {
+        const tmp = `${this.opts.quotaFile}.tmp`;
+        writeFileSync(tmp, JSON.stringify(this.quotaState, null, 2), "utf8");
+        renameSync(tmp, this.opts.quotaFile);
+      } catch {
+        // 持久化失败不阻断当次使用
+      }
+    }
+    return null;
   }
 
   start(): void {
@@ -288,6 +331,15 @@ export class QQChannel extends EventEmitter {
     if (!text && attachments.length === 0) return;
 
     this.api.noteInboundAnchor(chatId, msgId, eventId);
+
+    // 非机主的每日对话限额只统计实际会触发模型运行的消息（纯斜杠查询/控制指令不烧 Token，不计入）
+    if (!text.startsWith("/")) {
+      const quotaMsg = this.checkDailyQuota(senderOpenId);
+      if (quotaMsg) {
+        void this.api.toChatText({ chatId, messageId: msgId, chatType: isGroup ? "group" : "p2p" }, quotaMsg).catch(() => undefined);
+        return;
+      }
+    }
     const msg: InboundMessage = {
       platform: "qq",
       messageId: msgId,
