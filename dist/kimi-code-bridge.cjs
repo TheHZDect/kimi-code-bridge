@@ -127942,7 +127942,14 @@ var KapWs = class extends import_node_events.EventEmitter {
     }
     this.reconnectAttempt += 1;
     const delay = Math.min(1e3 * 2 ** (this.reconnectAttempt - 1), 3e4);
-    this.reconnectTimer = setTimeout(() => this.connect(), delay);
+    this.reconnectTimer = setTimeout(() => {
+      void (async () => {
+        if (this.reconnectAttempt >= 2) {
+          await this.kap.refreshServer().catch(() => false);
+        }
+        if (!this.stopped) this.connect();
+      })();
+    }, delay);
     this.emit("reconnecting", { attempt: this.reconnectAttempt, delayMs: delay });
   }
 };

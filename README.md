@@ -49,16 +49,20 @@
 
 ### 安装插件
 
-**方式一：GitHub 地址在线安装**（适合能直接连通 GitHub 或已给 Kimi Code 配好代理的网络）。在 Kimi Code 对话框中运行：
+**方式一：在线安装（推荐）**
+- **桌面版图形界面（最省事）**：打开 **设置 → 插件 → 安装自定义插件**，粘贴下面的地址点「安装」，装好后确保开关打开：
+  ```text
+  https://github.com/TheHZDect/kimi-code-bridge
+  ```
+- **或在对话框输入命令**：
+  ```text
+  /plugins install https://github.com/TheHZDect/kimi-code-bridge
+  /plugins enable kimi-code-bridge
+  ```
 
-```text
-/plugins install https://github.com/TheHZDect/kimi-code-bridge
-/plugins enable kimi-code-bridge
-```
+> 网络提示：在线安装需要下载 GitHub 上的仓库压缩包（一般网络可直接安装，已实测通过）。如果你的网络环境直连 `github.com` / `codeload.github.com` 不稳定、报 `aborted due to timeout`，改用下面的方式二本地安装即可。
 
-> 网络提示：该方式由 Kimi Code 后台直接请求 `github.com` / `codeload.github.com` 下载源码 zip，**不走系统代理软件**。国内直连如果报 `aborted due to timeout`，请改用下面的方式二（本地安装离线可用、速度快）。
-
-**方式二：下载 ZIP 解压安装（国内直连最稳，推荐）**：
+**方式二：下载 ZIP 本地安装（离线可用）**：
 1. 在本仓库 GitHub 页面点击 **`Code` → `Download ZIP`**，下载后解压到本地某个目录。
 2. 在 Kimi Code 对话框里运行下面两行（第一行替换为你解压出来的目录绝对路径，里面应有 `kimi.plugin.json`）：
 

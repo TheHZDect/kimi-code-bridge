@@ -139,7 +139,15 @@ export class KapWs extends EventEmitter {
     }
     this.reconnectAttempt += 1;
     const delay = Math.min(1000 * 2 ** (this.reconnectAttempt - 1), 30_000);
-    this.reconnectTimer = setTimeout(() => this.connect(), delay);
+    this.reconnectTimer = setTimeout(() => {
+      void (async () => {
+        // 桌面版重启导致 KAP 端口变化时，重试几次后主动刷新服务地址再重连
+        if (this.reconnectAttempt >= 2) {
+          await this.kap.refreshServer().catch(() => false);
+        }
+        if (!this.stopped) this.connect();
+      })();
+    }, delay);
     this.emit("reconnecting", { attempt: this.reconnectAttempt, delayMs: delay });
   }
 }
