@@ -187,9 +187,13 @@ export class ConsoleCardManager {
     const baseDir = defaultBaseDirFor(curRoot);
     const target = resolveWorkspaceTarget(rawInput, baseDir);
     mkdirSync(target, { recursive: true });
-    const session = await createSessionInRoot(this.kap, target, {
-      agentConfig: { permission_mode: binding?.permissionMode ?? this.defaultPermissionMode },
-    });
+    const agentConfig = { permission_mode: (binding?.permissionMode ?? this.defaultPermissionMode) as PermissionMode };
+    const ws = await this.kap
+      .createWorkspace({ root: target, name: shortName(target) })
+      .catch(() => null);
+    const session = ws?.id
+      ? await this.kap.createSession({ workspaceId: ws.id, workspaceRoot: target, agentConfig })
+      : await createSessionInRoot(this.kap, target, { agentConfig });
     const boundRoot = normalizeRoot(session.workspace_root || session.cwd || target);
     this.sessionMap.bind(contextKey, {
       sessionId: session.id,

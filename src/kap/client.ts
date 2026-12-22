@@ -162,6 +162,14 @@ export class KapClient {
     return this.req("GET", "/api/v1/workspaces");
   }
 
+  createWorkspace(input: {
+    root: string;
+    name?: string;
+    idempotency_key?: string;
+  }): Promise<Workspace> {
+    return this.req("POST", "/api/v1/workspaces", input);
+  }
+
   createSession(input: {
     workspaceId?: string;
     workspaceRoot?: string;

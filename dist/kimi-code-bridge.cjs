@@ -127717,6 +127717,9 @@ var KapClient = class {
   listWorkspaces() {
     return this.req("GET", "/api/v1/workspaces");
   }
+  createWorkspace(input) {
+    return this.req("POST", "/api/v1/workspaces", input);
+  }
   createSession(input) {
     return this.req("POST", "/api/v1/sessions", {
       ...input.workspaceId ? { workspace_id: input.workspaceId } : {},
@@ -129467,9 +129470,9 @@ var ConsoleCardManager = class {
     const baseDir = defaultBaseDirFor(curRoot);
     const target = resolveWorkspaceTarget(rawInput, baseDir);
     (0, import_node_fs7.mkdirSync)(target, { recursive: true });
-    const session = await createSessionInRoot(this.kap, target, {
-      agentConfig: { permission_mode: binding?.permissionMode ?? this.defaultPermissionMode }
-    });
+    const agentConfig = { permission_mode: binding?.permissionMode ?? this.defaultPermissionMode };
+    const ws = await this.kap.createWorkspace({ root: target, name: shortName(target) }).catch(() => null);
+    const session = ws?.id ? await this.kap.createSession({ workspaceId: ws.id, workspaceRoot: target, agentConfig }) : await createSessionInRoot(this.kap, target, { agentConfig });
     const boundRoot = normalizeRoot(session.workspace_root || session.cwd || target);
     this.sessionMap.bind(contextKey, {
       sessionId: session.id,
