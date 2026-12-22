@@ -9,6 +9,7 @@ import { FeishuChannel } from "./feishu/channel.js";
 import { FeishuApi } from "./feishu/api.js";
 import { QQApi } from "./qq/api.js";
 import { QQChannel } from "./qq/channel.js";
+import { QqPanelMenu } from "./qq/panelMenu.js";
 import { SessionMap } from "./bridge/sessionMap.js";
 import { Router } from "./bridge/router.js";
 import { ConsoleCardManager } from "./bridge/consoleCard.js";
@@ -168,6 +169,17 @@ async function main(): Promise<void> {
       config.bridge.defaultWorkspace,
     );
     const qqApproval = new TextApprovalController(kap, qqApi);
+    const qqPanel = new QqPanelMenu(
+      qqApi,
+      kap,
+      qqConsole,
+      config.bridge.defaultWorkspace,
+      join(dataDir, "qq_panel_map.json"),
+    );
+    qqConsole.hooks = {
+      onListShown: (kind, msg, items) => qqPanel.onListShown(kind, msg, items),
+      onCustomText: (msg, text) => qqPanel.handleText(msg, text),
+    };
     const router = new Router({
       kap,
       kapWs,
@@ -193,6 +205,7 @@ async function main(): Promise<void> {
     });
     channel.on("error", (err) => console.warn("[qq] 通道连接异常（将自动重连）", err instanceof Error ? err.message : err));
     channel.start();
+    setTimeout(() => qqPanel.warmup(sessionMap), 5000).unref();
     stoppers.push(() => {
       channel.stop();
       qqApi.stop();

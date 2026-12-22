@@ -58,6 +58,12 @@ const PERM_LABEL: Record<string, string> = {
  * 工作区/会话/模型列表编号实时生成，指令如「/工作区 2」「/模型 1」「/权限 auto」直接生效。
  */
 export class TextConsoleController implements ConsoleController {
+  /** 平台扩展钩子（如 QQ 原生指令面板动态同步） */
+  hooks?: {
+    onListShown?: (kind: "session" | "model" | "ws", msg: InboundMessage, items: Array<{ id: string; label: string }>) => Promise<void>;
+    onCustomText?: (msg: InboundMessage, text: string) => Promise<boolean>;
+  };
+
   private readonly pending = new Map<string, PendingInput>();
   private readonly pendingChoices = new Map<string, PendingChoice>();
 
@@ -142,6 +148,7 @@ export class TextConsoleController implements ConsoleController {
         await this.handlePerms(msg, key, arg);
         return true;
       default:
+        if (this.hooks?.onCustomText) return this.hooks.onCustomText(msg, text);
         return false;
     }
   }
@@ -182,6 +189,11 @@ export class TextConsoleController implements ConsoleController {
         msg,
         `【工作区列表】\n${lines.join("\n")}\n\n直接回复序号数字（如 2）即可切换；5 分钟内有效。`,
       );
+      if (this.hooks?.onListShown) {
+        await this.hooks.onListShown("ws", msg, shown.map((e) => ({ id: e.root, label: e.label }))).catch((err) =>
+          console.warn("[console] 同步原生指令面板失败：", err instanceof Error ? err.message : err),
+        );
+      }
       return;
     }
     this.pendingChoices.delete(key);
@@ -236,8 +248,13 @@ export class TextConsoleController implements ConsoleController {
       this.setChoice(key, "session", shown.map((s) => s.id), msg.senderOpenId);
       await this.chat.toChatText(
         msg,
-        `【会话列表】（${shortName(wsRoot)}）\n${lines.join("\n")}\n\n直接回复序号数字（如 2）即可切换会话，5 分钟内有效。`,
+        `【会话列表】（${shortName(wsRoot)}）\n${lines.join("\n")}\n\n直接回复序号数字（如 2）即可切换会话；也可重新点开「/」面板点按钮直接切，5 分钟内有效。`,
       );
+      if (this.hooks?.onListShown) {
+        await this.hooks.onListShown("session", msg, shown.map((s) => ({ id: s.id, label: sessionName(s) }))).catch((err) =>
+          console.warn("[console] 同步原生指令面板失败：", err instanceof Error ? err.message : err),
+        );
+      }
       return;
     }
     this.pendingChoices.delete(key);
@@ -265,7 +282,12 @@ export class TextConsoleController implements ConsoleController {
       const shown = models.slice(0, 20);
       const lines = shown.map((m, i) => `${i + 1}）${m.display_name || m.model}${m.model === cur.model ? " ✓" : ""}`);
       this.setChoice(key, "model", shown.map((m) => m.model), msg.senderOpenId);
-      await this.chat.toChatText(msg, `【模型列表】\n${lines.join("\n")}\n\n直接回复序号数字（如 2）即可切换模型，5 分钟内有效。`);
+      await this.chat.toChatText(msg, `【模型列表】\n${lines.join("\n")}\n\n直接回复序号数字（如 2）即可切换模型；也可重新点开「/」面板点按钮直接切，5 分钟内有效。`);
+      if (this.hooks?.onListShown) {
+        await this.hooks.onListShown("model", msg, shown.map((m) => ({ id: m.model, label: m.display_name || m.model }))).catch((err) =>
+          console.warn("[console] 同步原生指令面板失败：", err instanceof Error ? err.message : err),
+        );
+      }
       return;
     }
     this.pendingChoices.delete(key);
@@ -466,59 +488,62 @@ export class TextConsoleController implements ConsoleController {
     const id = pc.ids[n - 1];
     this.pendingChoices.delete(key);
     try {
-      if (pc.kind === "ws") {
-        const all = await this.workspaceEntries(id);
-        const target = all.find((e) => samePath(e.root, id)) ?? { root: id, label: shortName(id) };
-        const { items: allSessions } = await this.kap.listSessions({ pageSize: 100, archived: false }).catch(() => ({ items: [] as Session[] }));
-        const latest = allSessions
-          .filter((s) => samePath(s.workspace_root || s.cwd || "", target.root))
-          .sort((a, b) => String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? "")))[0];
-        if (latest) {
-          this.sessionMap.bind(key, {
-            sessionId: latest.id,
-            workspaceRoot: normalizeRoot(latest.workspace_root || latest.cwd || target.root),
-            title: sessionName(latest),
-          });
-          await this.chat.toChatText(msg, `已切换到工作区 ${target.label} 的会话：${sessionName(latest)}`);
-        } else {
-          await this.createSessionAndBind(key, target.root);
-          await this.chat.toChatText(msg, `已在工作区 ${target.label} 新建并绑定会话。`);
-        }
-      } else if (pc.kind === "session") {
-        const s = await this.kap.getSession(id);
-        const root = normalizeRoot(s.workspace_root || s.cwd || "");
-        this.sessionMap.bind(key, { sessionId: s.id, workspaceRoot: root, title: sessionName(s) });
-        await this.chat.toChatText(msg, `已切换到会话：${sessionName(s)}（#${s.id.slice(-4)}）`);
-      } else {
-        const binding = this.sessionMap.get(key);
-        if (!binding?.sessionId) {
-          await this.chat.toChatText(msg, "当前尚未绑定会话，无法切换模型。");
-          return true;
-        }
-        const { items: models } = await this.kap.listModels().catch(() => ({ items: [] as ModelInfo[] }));
-        const target = models.find((m) => m.model === id);
-        const cur = await this.kap.getAgentState(binding.sessionId).catch(() => ({}) as AgentState);
-        const patch: { model: string; thinking?: string } = { model: id };
-        const curThinking = cur.thinking ?? binding.thinking;
-        if (target?.support_efforts?.length && curThinking && !target.support_efforts.includes(curThinking)) {
-          patch.thinking =
-            target.default_effort && target.support_efforts.includes(target.default_effort)
-              ? target.default_effort
-              : target.support_efforts[0];
-        }
-        const res = await this.kap.updateProfile(binding.sessionId, patch);
-        if (res.agent?.model) binding.model = res.agent.model;
-        if (res.agent?.thinking) binding.thinking = res.agent.thinking;
-        this.sessionMap.saveAll();
-        await this.chat.toChatText(msg, `已切换模型为：${target?.display_name || id}`);
-      }
+      const reply = await this.executeSelection(pc.kind, id, key);
+      await this.chat.toChatText(msg, reply);
     } catch (err) {
       await this.chat.toChatText(msg, `切换失败：${err instanceof Error ? err.message : String(err)}`);
     }
     return true;
   }
 
+  /** 按目标 ID 直接执行切换（列表数字选择与原生面板按钮点击共用） */
+  async executeSelection(kind: "ws" | "session" | "model", id: string, key: string): Promise<string> {
+    if (kind === "ws") {
+      const all = await this.workspaceEntries(id);
+      const target = all.find((e) => samePath(e.root, id)) ?? { root: id, label: shortName(id) };
+      const { items: allSessions } = await this.kap.listSessions({ pageSize: 100, archived: false }).catch(() => ({ items: [] as Session[] }));
+      const latest = allSessions
+        .filter((s) => samePath(s.workspace_root || s.cwd || "", target.root))
+        .sort((a, b) => String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? "")))[0];
+      if (latest) {
+        this.sessionMap.bind(key, {
+          sessionId: latest.id,
+          workspaceRoot: normalizeRoot(latest.workspace_root || latest.cwd || target.root),
+          title: sessionName(latest),
+        });
+        return `已切换到工作区 ${target.label} 的会话：${sessionName(latest)}`;
+      }
+      await this.createSessionAndBind(key, target.root);
+      return `已在工作区 ${target.label} 新建并绑定会话。`;
+    }
+    if (kind === "session") {
+      const s = await this.kap.getSession(id);
+      const root = normalizeRoot(s.workspace_root || s.cwd || "");
+      this.sessionMap.bind(key, { sessionId: s.id, workspaceRoot: root, title: sessionName(s) });
+      return `已切换到会话：${sessionName(s)}（#${s.id.slice(-4)}）`;
+    }
+    const binding = this.sessionMap.get(key);
+    if (!binding?.sessionId) return "当前尚未绑定会话，请先随便发一句话或选一个会话后再切模型。";
+    const { items: models } = await this.kap.listModels().catch(() => ({ items: [] as ModelInfo[] }));
+    const target = models.find((m) => m.model === id);
+    const cur = await this.kap.getAgentState(binding.sessionId).catch(() => ({}) as AgentState);
+    const patch: { model: string; thinking?: string } = { model: id };
+    const curThinking = cur.thinking ?? binding.thinking;
+    if (target?.support_efforts?.length && curThinking && !target.support_efforts.includes(curThinking)) {
+      patch.thinking =
+        target.default_effort && target.support_efforts.includes(target.default_effort)
+          ? target.default_effort
+          : target.support_efforts[0];
+    }
+    const res = await this.kap.updateProfile(binding.sessionId, patch);
+    if (res.agent?.model) binding.model = res.agent.model;
+    if (res.agent?.thinking) binding.thinking = res.agent.thinking;
+    this.sessionMap.saveAll();
+    return `已切换模型为：${target?.display_name || id}`;
+  }
+
   async tryHandleInputReply(msg: InboundMessage, text: string): Promise<boolean> {
+    if (this.hooks?.onCustomText && (await this.hooks.onCustomText(msg, text))) return true;
     const key = SessionMap.conversationKey(msg);
     if (await this.tryHandleChoiceReply(msg, key, text.trim())) return true;
     const p = this.pending.get(key);
